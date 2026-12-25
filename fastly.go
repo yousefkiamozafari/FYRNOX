@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -31,13 +30,11 @@ const (
 	// maxPostBackRounds caps follow-up challenge rounds returned by
 	// fst-post-back ({ch, tok} responses).
 	maxPostBackRounds = 3
-
-	fastlySolverUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 )
 
 var (
 	fastlyChallengePrefixRe = regexp.MustCompile(`/_fs-ch-[A-Za-z0-9]+`)
-	fastlyInitCallRe        = regexp.MustCompile(`init\((\[[^\]]*\]),\s*"([^"]+)",\s*"([^"]+)"`)
+	fastlyInitCallRe        = regexp.MustCompile(`init\s*\(\s*(\[[^\]]*\])\s*,\s*"([^"]+)"\s*,\s*"([^"]+)"`)
 
 	// powAlphabet is the character set the Fastly proof-of-work solver
 	// brute-forces; it mirrors the challenge script's own alphabet.
@@ -48,14 +45,9 @@ var (
 	// exit-IP-bound cookie.
 	challengeSolveMu sync.Mutex
 
-	// errNoChallengePage signals that a host served regular content
-	// instead of a Fastly challenge page.
-	errNoChallengePage = errors.New("host did not serve a Fastly challenge page")
-
-	// errChallengeNotAccepted signals that the solved cookie was rejected
-	// on the probe request, typically because the exit IP rotated between
-	// solving and probing.
-	errChallengeNotAccepted = errors.New("challenge cookie not accepted on this exit IP")
+	// Aliases to typed sentinel errors in auth_errors.go.
+	errNoChallengePage      = ErrChallengeUnavailable
+	errChallengeNotAccepted = ErrChallengeRejected
 )
 
 type fastlyChallenge struct {
@@ -170,7 +162,8 @@ func solveChallengeOnHost(ctx context.Context, base string) error {
 		}
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Accept", "application/json")
-		req.Header.Set("User-Agent", fastlySolverUserAgent)
+		req.Header.Set("User-Agent", FirefoxUserAgent())
+		req.Header.Set("Accept-Encoding", "identity")
 		req.Header.Set("Referer", pageURL)
 		req.Header.Set("Origin", baseOrigin(base+prefix))
 		req.Header.Set("Sec-Fetch-Dest", "empty")
@@ -229,7 +222,8 @@ func fetchText(ctx context.Context, client *http.Client, rawURL string, referer 
 	if err != nil {
 		return "", err
 	}
-	req.Header.Set("User-Agent", fastlySolverUserAgent)
+	req.Header.Set("User-Agent", FirefoxUserAgent())
+	req.Header.Set("Accept-Encoding", "identity")
 	if referer != "" {
 		req.Header.Set("Referer", referer)
 		req.Header.Set("Accept", "*/*")
@@ -253,7 +247,17 @@ func fetchText(ctx context.Context, client *http.Client, rawURL string, referer 
 		return "", err
 	}
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("GET %s returned HTTP %d", rawURL, resp.StatusCode)
+		finalHost := ""
+		if resp.Request != nil && resp.Request.URL != nil {
+			finalHost = resp.Request.URL.Hostname()
+		}
+		redirectHost := ""
+		if loc := resp.Header.Get("Location"); loc != "" {
+			if lu, pErr := url.Parse(loc); pErr == nil {
+				redirectHost = lu.Hostname()
+			}
+		}
+		return "", fmt.Errorf("GET %s returned HTTP %d (final_host=%s redirect_host=%s content_type=%q)", rawURL, resp.StatusCode, finalHost, redirectHost, resp.Header.Get("Content-Type"))
 	}
 	return string(data), nil
 }
@@ -306,7 +310,7 @@ func answerChallenge(ctx context.Context, client *http.Client, prefixURL, token,
 	case "clientmetrics":
 		return clientMetricsAnswer(), nil
 	default:
-		return nil, fmt.Errorf("unsupported Fastly challenge type %q (captcha cannot be solved automatically)", ch.Ty)
+		return nil, fmt.Errorf("%w: unsupported Fastly challenge type %q", ErrChallengeUnsupported, ch.Ty)
 	}
 }
 
@@ -345,7 +349,8 @@ func fetchPAT(ctx context.Context, client *http.Client, prefixURL, token, refere
 	}
 	req.Header.Set("Accept", "text/plain")
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", fastlySolverUserAgent)
+	req.Header.Set("User-Agent", FirefoxUserAgent())
+	req.Header.Set("Accept-Encoding", "identity")
 	if referer != "" {
 		req.Header.Set("Referer", referer)
 	}

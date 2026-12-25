@@ -89,6 +89,48 @@ func NewControlPlaneTransport(opts ControlPlaneTransportOptions) (http.RoundTrip
 	return newGoTLSTransport(opts)
 }
 
+// ControlPlaneDialContext opens a raw TCP connection using the same proxy or
+// custom dialer rules as NewControlPlaneTransport.
+func ControlPlaneDialContext(ctx context.Context, network, address string, opts ControlPlaneTransportOptions) (net.Conn, error) {
+	if opts.ProxyURL != nil {
+		scheme := strings.ToLower(opts.ProxyURL.Scheme)
+		switch scheme {
+		case "socks5", "socks5h":
+			d, err := proxy.SOCKS5("tcp", opts.ProxyURL.Host, opts.ProxyAuth, &net.Dialer{Timeout: 20 * time.Second})
+			if err != nil {
+				return nil, fmt.Errorf("creating socks5 dialer: %w", err)
+			}
+			contextDialer, ok := d.(proxy.ContextDialer)
+			if !ok {
+				return nil, errors.New("socks5 dialer does not implement ContextDialer")
+			}
+			raw, err := contextDialer.DialContext(ctx, network, address)
+			if err != nil {
+				return nil, fmt.Errorf("socks5 dial to %s: %w", address, err)
+			}
+			return raw, nil
+		case "http", "https":
+			dialer := &net.Dialer{Timeout: 20 * time.Second}
+			proxyConn, err := dialer.DialContext(ctx, "tcp", opts.ProxyURL.Host)
+			if err != nil {
+				return nil, fmt.Errorf("dialing http proxy %s: %w", opts.ProxyURL.Host, err)
+			}
+			if err := httpConnectHandshake(ctx, proxyConn, address, opts.ProxyURL, opts.ProxyAuth); err != nil {
+				proxyConn.Close()
+				return nil, err
+			}
+			return proxyConn, nil
+		default:
+			return nil, fmt.Errorf("unsupported control plane proxy scheme: %s", scheme)
+		}
+	}
+	if opts.CustomDialer != nil {
+		return opts.CustomDialer(ctx, network, address)
+	}
+	dialer := &net.Dialer{Timeout: 20 * time.Second}
+	return dialer.DialContext(ctx, network, address)
+}
+
 // newGoTLSTransport is the original transport factory, now used only when
 // WinHTTP is not eligible.
 func newGoTLSTransport(opts ControlPlaneTransportOptions) (*http.Transport, error) {
@@ -109,48 +151,9 @@ func newGoTLSTransport(opts ControlPlaneTransportOptions) (*http.Transport, erro
 		}
 
 		// 1. Establish raw connection based on configured proxy or dialer mode
-		var raw net.Conn
-		if opts.ProxyURL != nil {
-			scheme := strings.ToLower(opts.ProxyURL.Scheme)
-			switch scheme {
-			case "socks5", "socks5h":
-				d, err := proxy.SOCKS5("tcp", opts.ProxyURL.Host, opts.ProxyAuth, &net.Dialer{Timeout: 20 * time.Second})
-				if err != nil {
-					return nil, fmt.Errorf("creating socks5 dialer: %w", err)
-				}
-				contextDialer, ok := d.(proxy.ContextDialer)
-				if !ok {
-					return nil, errors.New("socks5 dialer does not implement ContextDialer")
-				}
-				raw, err = contextDialer.DialContext(ctx, network, address)
-				if err != nil {
-					return nil, fmt.Errorf("socks5 dial to %s: %w", address, err)
-				}
-			case "http", "https":
-				dialer := &net.Dialer{Timeout: 20 * time.Second}
-				proxyConn, err := dialer.DialContext(ctx, "tcp", opts.ProxyURL.Host)
-				if err != nil {
-					return nil, fmt.Errorf("dialing http proxy %s: %w", opts.ProxyURL.Host, err)
-				}
-				if err := httpConnectHandshake(ctx, proxyConn, address, opts.ProxyURL, opts.ProxyAuth); err != nil {
-					proxyConn.Close()
-					return nil, err
-				}
-				raw = proxyConn
-			default:
-				return nil, fmt.Errorf("unsupported control plane proxy scheme: %s", scheme)
-			}
-		} else if opts.CustomDialer != nil {
-			raw, err = opts.CustomDialer(ctx, network, address)
-			if err != nil {
-				return nil, err
-			}
-		} else {
-			dialer := &net.Dialer{Timeout: 20 * time.Second}
-			raw, err = dialer.DialContext(ctx, network, address)
-			if err != nil {
-				return nil, err
-			}
+		raw, err := ControlPlaneDialContext(ctx, network, address, opts)
+		if err != nil {
+			return nil, err
 		}
 
 		// 2. Wrap with TLS ClientHello fragmentation if requested

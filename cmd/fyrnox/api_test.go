@@ -98,3 +98,83 @@ func TestApiServer_StartAndGracefulShutdown(t *testing.T) {
 		t.Fatalf("expected connection failure after Shutdown")
 	}
 }
+
+func TestApiBrowserLogin_LifecycleAndSecurity(t *testing.T) {
+	engine := NewVpnEngine()
+	defer engine.CloseSignInProxy()
+
+	api := NewApiServer(engine, 0)
+	if err := api.Start(); err != nil {
+		t.Fatalf("Start failed: %v", err)
+	}
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_ = api.Shutdown(ctx)
+	}()
+
+	// Initialize manager + proxy directly without spawning a real WebView2 window.
+	engine.signInMu.Lock()
+	p, mgr, err := engine.ensureBrowserSignInLocked()
+	engine.signInMu.Unlock()
+	if err != nil {
+		t.Fatalf("ensureBrowserSignInLocked: %v", err)
+	}
+	p.Arm(time.Minute)
+	sess, err := mgr.Start(time.Minute)
+	if err != nil {
+		t.Fatalf("mgr.Start: %v", err)
+	}
+
+	baseURL := fmt.Sprintf("http://127.0.0.1:%d", api.port)
+
+	// Status endpoint must return waiting_for_browser.
+	resp, err := http.Get(baseURL + "/api/login/browser/status?state=" + sess.State)
+	if err != nil {
+		t.Fatalf("GET status: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 for valid state, got %d", resp.StatusCode)
+	}
+
+	// Unknown state must return 404.
+	resp404, err := http.Get(baseURL + "/api/login/browser/status?state=nonexistent")
+	if err != nil {
+		t.Fatalf("GET unknown status: %v", err)
+	}
+	resp404.Body.Close()
+	if resp404.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected 404 for unknown state, got %d", resp404.StatusCode)
+	}
+
+	// Cancel endpoint must cancel session and disarm proxy.
+	cancelResp, err := http.Post(baseURL+"/api/login/browser/cancel", "application/json", strings.NewReader(fmt.Sprintf(`{"state":%q}`, sess.State)))
+	if err != nil {
+		t.Fatalf("POST cancel: %v", err)
+	}
+	cancelResp.Body.Close()
+	if cancelResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on cancel, got %d", cancelResp.StatusCode)
+	}
+	st, ok := engine.GetBrowserLoginStatus(sess.State)
+	if !ok || st.Step != "cancelled" {
+		t.Fatalf("expected cancelled state, got %+v (ok=%v)", st, ok)
+	}
+
+	// WebView2 startup failure reason must transition status to failed with safe message.
+	p.Arm(time.Minute)
+	sess2, err := mgr.Start(time.Minute)
+	if err != nil {
+		t.Fatalf("mgr.Start 2: %v", err)
+	}
+	failResp, err := http.Post(baseURL+"/api/login/browser/cancel", "application/json", strings.NewReader(fmt.Sprintf(`{"state":%q,"reason":"webview2_startup_failed"}`, sess2.State)))
+	if err != nil {
+		t.Fatalf("POST cancel reason: %v", err)
+	}
+	failResp.Body.Close()
+	st2, _ := engine.GetBrowserLoginStatus(sess2.State)
+	if st2.Step != "failed" || st2.Error == "" {
+		t.Fatalf("expected failed step with diagnostic message, got %+v", st2)
+	}
+}

@@ -110,7 +110,16 @@ func main() {
 	serverFlag := flag.String("server", "", "Server hostname to auto-select")
 	modeFlag := flag.String("mode", "", "Mode to activate (tun or proxy)")
 	restoreFlag := flag.Bool("restore", false, "Restore window from stealth panic mode")
+	browserSignInFlag := flag.Bool("browser-signin", false, "Internal flag to host isolated WebView2 sign-in window")
+	signInStateFlag := flag.String("signin-state", "", "One-time browser sign-in state")
+	signInURLFlag := flag.String("signin-url", "", "Browser sign-in target URL")
+	signInProxyFlag := flag.String("signin-proxy", "", "Loopback sign-in proxy address")
 	flag.Parse()
+
+	if *browserSignInFlag {
+		runBrowserSignInWindow(*portFlag, *signInStateFlag, *signInURLFlag, *signInProxyFlag)
+		return
+	}
 
 	if *restoreFlag {
 		client := &http.Client{Timeout: 2 * time.Second}
@@ -172,6 +181,7 @@ func main() {
 		shCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		_ = apiServer.Shutdown(shCtx)
 		cancel()
+		engine.CloseSignInProxy()
 		_ = globalKillSwitch.Disarm()
 		_ = engine.Disconnect()
 		_ = RestoreSystemProxy()
@@ -191,6 +201,7 @@ func main() {
 		shCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		_ = apiServer.Shutdown(shCtx)
 		cancel()
+		engine.CloseSignInProxy()
 		_ = globalKillSwitch.Disarm()
 		_ = engine.Disconnect()
 		_ = RestoreSystemProxy()

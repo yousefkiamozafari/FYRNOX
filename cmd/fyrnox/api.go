@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	vpnclient "firefox-vpn-client"
 )
 
 //go:embed web/*
@@ -118,6 +120,10 @@ func (s *ApiServer) buildHandler() (http.Handler, error) {
 	mux.HandleFunc("/api/connect", s.handleConnect)
 	mux.HandleFunc("/api/disconnect", s.handleDisconnect)
 	mux.HandleFunc("/api/login", s.handleLogin)
+	mux.HandleFunc("/api/login/browser/start", s.handleBrowserLoginStart)
+	mux.HandleFunc("/api/login/browser/status", s.handleBrowserLoginStatus)
+	mux.HandleFunc("/api/login/browser/complete", s.handleBrowserLoginComplete)
+	mux.HandleFunc("/api/login/browser/cancel", s.handleBrowserLoginCancel)
 	mux.HandleFunc("/api/verify", s.handleVerify)
 	mux.HandleFunc("/api/verify-2fa", s.handleVerify)
 	mux.HandleFunc("/api/logout", s.handleLogout)
@@ -276,7 +282,8 @@ func (s *ApiServer) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 	need2FA, err := s.engine.Login(strings.TrimSpace(req.Email), req.Password, strings.TrimSpace(req.Proxy))
 	if err != nil {
-		s.jsonResponse(w, map[string]any{"error": err.Error()})
+		ae := vpnclient.ClassifyAuthError(err)
+		s.jsonResponse(w, ae)
 		return
 	}
 
@@ -285,6 +292,69 @@ func (s *ApiServer) handleLogin(w http.ResponseWriter, r *http.Request) {
 		"need_2fa": need2FA,
 		"status":   s.engine.GetStatus(),
 	})
+}
+
+func (s *ApiServer) handleBrowserLoginStart(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var req struct {
+		Email string `json:"email"`
+		Proxy string `json:"proxy"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&req)
+	st, err := s.engine.StartBrowserLogin(s.port, strings.TrimSpace(req.Email), strings.TrimSpace(req.Proxy))
+	if err != nil {
+		s.jsonResponse(w, vpnclient.ClassifyAuthError(err))
+		return
+	}
+	s.jsonResponse(w, map[string]any{"ok": true, "session": st})
+}
+
+func (s *ApiServer) handleBrowserLoginStatus(w http.ResponseWriter, r *http.Request) {
+	state := strings.TrimSpace(r.URL.Query().Get("state"))
+	st, ok := s.engine.GetBrowserLoginStatus(state)
+	if !ok {
+		http.Error(w, "Not found", http.StatusNotFound)
+		return
+	}
+	s.jsonResponse(w, st)
+}
+
+func (s *ApiServer) handleBrowserLoginComplete(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var req struct {
+		State        string `json:"state"`
+		Email        string `json:"email"`
+		SessionToken string `json:"session_token"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := s.engine.CompleteBrowserLogin(req.State, req.Email, req.SessionToken); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	s.jsonResponse(w, map[string]any{"ok": true})
+}
+
+func (s *ApiServer) handleBrowserLoginCancel(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var req struct {
+		State  string `json:"state"`
+		Reason string `json:"reason"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&req)
+	s.engine.CancelBrowserLoginWithReason(req.State, req.Reason)
+	s.jsonResponse(w, map[string]any{"ok": true})
 }
 
 func (s *ApiServer) handleVerify(w http.ResponseWriter, r *http.Request) {

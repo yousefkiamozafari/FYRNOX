@@ -9,93 +9,119 @@ if ($appVersion -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
 }
 Set-Location $repoRoot
 
-if (-not $env:GOCACHE) { $env:GOCACHE = "$repoRoot\.gocache" }
-if (-not $env:GOPATH) { $env:GOPATH = "$repoRoot\.gopath" }
+if (-not $env:GOCACHE) { $env:GOCACHE = (go env GOCACHE) }
+if (-not $env:GOPATH) { $env:GOPATH = (go env GOPATH) }
 $env:GOOS = "windows"
+$env:CGO_ENABLED = "0"
 
-Write-Host "=== 1. Building amd64 (x64) binaries (v$appVersion) ==="
-$env:GOARCH = "amd64"
-go build -ldflags "-s -w -H windowsgui -X main.AppVersion=$appVersion" -o "$repoRoot\build\Fyrnox-x64.exe" ./cmd/fyrnox
-go build -ldflags "-s -w -H windowsgui" -o "$repoRoot\build\Uninstall.exe" ./cmd/uninstaller
+$outDist = Join-Path $repoRoot "dist"
+New-Item -ItemType Directory -Force $outDist | Out-Null
 
-Write-Host "=== 2. Building 386 (x86) binaries (v$appVersion) ==="
-$env:GOARCH = "386"
-go build -ldflags "-s -w -H windowsgui -X main.AppVersion=$appVersion" -o "$repoRoot\build\Fyrnox-x86.exe" ./cmd/fyrnox
-go build -ldflags "-s -w -H windowsgui" -o "$repoRoot\build\Uninstall-x86.exe" ./cmd/uninstaller
+function Get-PEMachineHex([string]$path) {
+    $bytes = [System.IO.File]::ReadAllBytes($path)
+    if ($bytes.Length -lt 64 -or $bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) {
+        throw "Not a valid PE file: $path"
+    }
+    $peOff = [BitConverter]::ToInt32($bytes, 0x3C)
+    if ($peOff + 6 -gt $bytes.Length) {
+        throw "Invalid PE header offset in $path"
+    }
+    $machine = [BitConverter]::ToUInt16($bytes, $peOff + 4)
+    return ("0x{0:X4}" -f $machine)
+}
 
-Write-Host "=== 3. Updating root Fyrnox.exe with new amd64 binary and wintun.dll ==="
-Copy-Item -Force "$repoRoot\build\Fyrnox-x64.exe" "$repoRoot\Fyrnox.exe"
-Copy-Item -Force "$repoRoot\cmd\fyrnox\wintun_amd64.dll" "$repoRoot\wintun.dll"
-Copy-Item -Force "$repoRoot\cmd\fyrnox\wintun_amd64.dll" "$repoRoot\build\wintun.dll"
+$targets = @(
+    @{ Arch = "amd64"; ExpectedPE = "0x8664"; Wintun = "cmd\fyrnox\wintun_amd64.dll" },
+    @{ Arch = "arm64"; ExpectedPE = "0xAA64"; Wintun = "cmd\fyrnox\wintun_arm64.dll" },
+    @{ Arch = "386";   ExpectedPE = "0x014C"; Wintun = "cmd\fyrnox\wintun_386.dll" }
+)
 
-Write-Host "=== 4. Updating portable x64 directory ==="
-New-Item -ItemType Directory -Force "$repoRoot\build\portable\Fyrnox-Portable" | Out-Null
-Copy-Item -Force "$repoRoot\build\Fyrnox-x64.exe" "$repoRoot\build\portable\Fyrnox-Portable\Fyrnox.exe"
-Copy-Item -Force "$repoRoot\build\Uninstall.exe" "$repoRoot\build\portable\Fyrnox-Portable\Uninstall.exe"
-Copy-Item -Force "$repoRoot\icon.ico" "$repoRoot\build\portable\Fyrnox-Portable\icon.ico"
-Copy-Item -Force "$repoRoot\README.md" "$repoRoot\build\portable\Fyrnox-Portable\README.md"
-Copy-Item -Force "$repoRoot\cmd\fyrnox\wintun_amd64.dll" "$repoRoot\build\portable\Fyrnox-Portable\wintun.dll"
+$payloadDir = Join-Path $repoRoot "cmd\installer\payload"
+$origReadme = Join-Path $payloadDir "README.md"
+Copy-Item -Force "$repoRoot\icon.ico" "$payloadDir\icon.ico"
+Copy-Item -Force "$repoRoot\README.md" $origReadme
 
-Write-Host "=== 5. Updating portable x86 directory ==="
-New-Item -ItemType Directory -Force "$repoRoot\build\portable-x86\Fyrnox-Portable" | Out-Null
-Copy-Item -Force "$repoRoot\build\Fyrnox-x86.exe" "$repoRoot\build\portable-x86\Fyrnox-Portable\Fyrnox.exe"
-Copy-Item -Force "$repoRoot\build\Uninstall-x86.exe" "$repoRoot\build\portable-x86\Fyrnox-Portable\Uninstall.exe"
-Copy-Item -Force "$repoRoot\icon.ico" "$repoRoot\build\portable-x86\Fyrnox-Portable\icon.ico"
-Copy-Item -Force "$repoRoot\README.md" "$repoRoot\build\portable-x86\Fyrnox-Portable\README.md"
-Copy-Item -Force "$repoRoot\cmd\fyrnox\wintun_386.dll" "$repoRoot\build\portable-x86\Fyrnox-Portable\wintun.dll"
+$artifactNames = @()
 
-Write-Host "=== 6. Packaging Portable ZIPs ==="
-$zipX64 = "$repoRoot\build\Fyrnox-v$appVersion-Windows-x64-Portable.zip"
-if (Test-Path $zipX64) { Remove-Item $zipX64 }
-Compress-Archive -Path "$repoRoot\build\portable\Fyrnox-Portable\*" -DestinationPath $zipX64 -CompressionLevel Optimal
+foreach ($t in $targets) {
+    $arch = $t.Arch
+    $expectedPE = $t.ExpectedPE
+    $wintunSrc = Join-Path $repoRoot $t.Wintun
+    if (-not (Test-Path $wintunSrc)) {
+        throw "Missing architecture-matched wintun DLL: $wintunSrc"
+    }
+    $wintunPE = Get-PEMachineHex $wintunSrc
+    if ($wintunPE -ne $expectedPE) {
+        throw "Wintun PE mismatch for ${arch}: expected $expectedPE, got $wintunPE ($wintunSrc)"
+    }
 
-$zipX86 = "$repoRoot\build\Fyrnox-v$appVersion-Windows-x86-Portable.zip"
-if (Test-Path $zipX86) { Remove-Item $zipX86 }
-Compress-Archive -Path "$repoRoot\build\portable-x86\Fyrnox-Portable\*" -DestinationPath $zipX86 -CompressionLevel Optimal
+    Write-Host "`n=== Building windows/$arch (v$appVersion, PE $expectedPE) ==="
+    $env:GOARCH = $arch
+    $stageDir = Join-Path $repoRoot "build\stage-$arch"
+    $portableDir = Join-Path $stageDir "FYRNOX-v$appVersion-windows-$arch"
+    if (Test-Path $stageDir) { Remove-Item -Recurse -Force $stageDir }
+    New-Item -ItemType Directory -Force $portableDir | Out-Null
 
-Write-Host "=== 7. Building x64 Installer ==="
-Copy-Item -Force "$repoRoot\build\Fyrnox-x64.exe" "$repoRoot\cmd\installer\payload\Fyrnox.exe"
-Copy-Item -Force "$repoRoot\build\Uninstall.exe" "$repoRoot\cmd\installer\payload\Uninstall.exe"
-Copy-Item -Force "$repoRoot\icon.ico" "$repoRoot\cmd\installer\payload\icon.ico"
-Copy-Item -Force "$repoRoot\README.md" "$repoRoot\cmd\installer\payload\README.md"
-Copy-Item -Force "$repoRoot\cmd\fyrnox\wintun_amd64.dll" "$repoRoot\cmd\installer\payload\wintun.dll"
+    $appExe = Join-Path $stageDir "Fyrnox.exe"
+    $uninstExe = Join-Path $stageDir "Uninstall.exe"
+    go build -ldflags "-s -w -H windowsgui -X main.AppVersion=$appVersion" -o $appExe ./cmd/fyrnox
+    if ($LASTEXITCODE -ne 0) { throw "go build cmd/fyrnox ($arch) failed" }
+    go build -ldflags "-s -w -H windowsgui" -o $uninstExe ./cmd/uninstaller
+    if ($LASTEXITCODE -ne 0) { throw "go build cmd/uninstaller ($arch) failed" }
 
-$env:GOARCH = "amd64"
-New-Item -ItemType Directory -Force "$repoRoot\build\installer" | Out-Null
-go build -ldflags "-s -w -H windowsgui -X main.AppVersion=$appVersion" -o "$repoRoot\build\installer\Fyrnox-Setup-v$appVersion.exe" ./cmd/installer
+    foreach ($bin in @($appExe, $uninstExe)) {
+        $pe = Get-PEMachineHex $bin
+        if ($pe -ne $expectedPE) {
+            throw "Binary PE mismatch for ${bin}: expected $expectedPE, got $pe"
+        }
+    }
 
-Write-Host "=== 8. Cleaning and updating build/dist directory ==="
-New-Item -ItemType Directory -Force "$repoRoot\build\dist" | Out-Null
-Get-ChildItem "$repoRoot\build\dist" -File | Where-Object { $_.Name -match "v1\.0\.[0-6]" } | Remove-Item -Force
+    # Assemble self-contained Portable directory & ZIP
+    Copy-Item -Force $appExe "$portableDir\Fyrnox.exe"
+    Copy-Item -Force $uninstExe "$portableDir\Uninstall.exe"
+    Copy-Item -Force "$repoRoot\icon.ico" "$portableDir\icon.ico"
+    Copy-Item -Force "$repoRoot\README.md" "$portableDir\README.md"
+    Copy-Item -Force "$repoRoot\LICENSE" "$portableDir\LICENSE"
+    Copy-Item -Force $wintunSrc "$portableDir\wintun.dll"
 
-Copy-Item -Force "$repoRoot\build\installer\Fyrnox-Setup-v$appVersion.exe" "$repoRoot\build\dist\Fyrnox-Setup-v$appVersion.exe"
-Copy-Item -Force "$repoRoot\build\installer\Fyrnox-Setup-v$appVersion.exe" "$repoRoot\build\dist\Fyrnox-Setup-Windows-11-10-x64.exe"
-Copy-Item -Force $zipX64 "$repoRoot\build\dist\Fyrnox-v$appVersion-Windows-x64-Portable.zip"
-Copy-Item -Force $zipX86 "$repoRoot\build\dist\Fyrnox-v$appVersion-Windows-x86-Portable.zip"
-Copy-Item -Force "$repoRoot\build\Fyrnox-x64.exe" "$repoRoot\build\dist\fyrnox.exe"
-Copy-Item -Force "$repoRoot\cmd\fyrnox\wintun_amd64.dll" "$repoRoot\build\dist\wintun.dll"
+    $zipName = "FYRNOX-v$appVersion-windows-$arch-portable.zip"
+    $zipPath = Join-Path $outDist $zipName
+    if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
+    Compress-Archive -Path $portableDir -DestinationPath $zipPath -CompressionLevel Optimal
+    $artifactNames += $zipName
 
-Write-Host "=== 9. Building x86 Installer for build/dist ==="
-Copy-Item -Force "$repoRoot\build\Fyrnox-x86.exe" "$repoRoot\cmd\installer\payload\Fyrnox.exe"
-Copy-Item -Force "$repoRoot\build\Uninstall-x86.exe" "$repoRoot\cmd\installer\payload\Uninstall.exe"
-Copy-Item -Force "$repoRoot\build\portable-x86\Fyrnox-Portable\wintun.dll" "$repoRoot\cmd\installer\payload\wintun.dll"
+    # Stage matching installer payload & compile native Go Setup installer
+    Copy-Item -Force $appExe "$payloadDir\Fyrnox.exe"
+    Copy-Item -Force $uninstExe "$payloadDir\Uninstall.exe"
+    Copy-Item -Force $wintunSrc "$payloadDir\wintun.dll"
 
-$env:GOARCH = "386"
-go build -ldflags "-s -w -H windowsgui -X main.AppVersion=$appVersion" -o "$repoRoot\build\dist\Fyrnox-Setup-Windows-7-8-10-x86.exe" ./cmd/installer
+    $setupName = "FYRNOX-v$appVersion-windows-$arch-setup.exe"
+    $setupPath = Join-Path $outDist $setupName
+    go build -ldflags "-s -w -H windowsgui -X main.AppVersion=$appVersion" -o $setupPath ./cmd/installer
+    if ($LASTEXITCODE -ne 0) { throw "go build cmd/installer ($arch) failed" }
+    $setupPE = Get-PEMachineHex $setupPath
+    if ($setupPE -ne $expectedPE) {
+        throw "Installer PE mismatch for ${setupPath}: expected $expectedPE, got $setupPE"
+    }
+    $artifactNames += $setupName
+    Write-Host "  OK: $zipName, $setupName (PE verified: $expectedPE)"
+}
 
-# Restore x64 payload in cmd/installer/payload
-Copy-Item -Force "$repoRoot\build\Fyrnox-x64.exe" "$repoRoot\cmd\installer\payload\Fyrnox.exe"
-Copy-Item -Force "$repoRoot\build\Uninstall.exe" "$repoRoot\cmd\installer\payload\Uninstall.exe"
-Copy-Item -Force "$repoRoot\build\wintun.dll" "$repoRoot\cmd\installer\payload\wintun.dll"
+# Restore amd64 payload in cmd/installer/payload
+Copy-Item -Force "$repoRoot\build\stage-amd64\Fyrnox.exe" "$payloadDir\Fyrnox.exe"
+Copy-Item -Force "$repoRoot\build\stage-amd64\Uninstall.exe" "$payloadDir\Uninstall.exe"
+Copy-Item -Force "$repoRoot\cmd\fyrnox\wintun_amd64.dll" "$payloadDir\wintun.dll"
 
-Write-Host "=== 10. Generating SHA-256 Checksums ==="
-$checksums = @()
-Get-ChildItem "$repoRoot\build\dist\*" -File | Where-Object { $_.Name -notmatch "checksums" } | ForEach-Object {
-    $hash = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash
-    $line = "$hash  $($_.Name)"
-    $checksums += $line
+# Generate SHA256SUMS.txt covering all 6 release artifacts
+Write-Host "`n=== Generating dist/SHA256SUMS.txt ==="
+$lines = @()
+foreach ($name in $artifactNames) {
+    $full = Join-Path $outDist $name
+    $hash = (Get-FileHash -Algorithm SHA256 $full).Hash.ToLowerInvariant()
+    $line = "$hash  $name"
+    $lines += $line
     Write-Host "  $line"
 }
-$checksums | Out-File -FilePath "$repoRoot\build\dist\checksums-sha256.txt" -Encoding utf8
-
-Write-Host "=== Build and Packaging Complete! ==="
+$sumsPath = Join-Path $outDist "SHA256SUMS.txt"
+[System.IO.File]::WriteAllLines($sumsPath, $lines, (New-Object System.Text.UTF8Encoding($false)))
+Write-Host "`n=== All v$appVersion release packages built and verified! ==="

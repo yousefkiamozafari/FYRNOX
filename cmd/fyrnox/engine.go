@@ -147,6 +147,10 @@ type VpnEngine struct {
 	guardian            string
 	pendingSessionToken string
 
+	signInMu         sync.Mutex
+	signInProxy      *vpnclient.SignInProxy
+	browserSignInMgr *vpnclient.BrowserSignInManager
+
 	connectCancel context.CancelFunc
 	connectID     int64
 	cachedPass    *vpnclient.ProxyPassInfo
@@ -1806,16 +1810,7 @@ func (e *VpnEngine) Verify2FA(code string) error {
 	return e.completeSessionToken(sessionToken, email)
 }
 
-func (e *VpnEngine) completeSessionToken(sessionToken, email string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-
-	token, err := vpnclient.FxaOAuthToken(ctx, sessionToken)
-	if err != nil {
-		LogError("Failed to obtain OAuth token: %v", err)
-		return err
-	}
-
+func (e *VpnEngine) applyTokenSession(email string, token *vpnclient.TokenResponse) {
 	_ = vpnclient.SaveTokensWithEmail(token, email)
 
 	e.mu.Lock()
@@ -1826,13 +1821,155 @@ func (e *VpnEngine) completeSessionToken(sessionToken, email string) error {
 
 	LogInfo("Successfully signed in as %s", email)
 	go func() {
-		// Immediately activate Guardian for new or unactivated accounts
 		actCtx, actCancel := context.WithTimeout(context.Background(), apiRequestTimeout)
-		_, _ = vpnclient.ActivateGuardian(actCtx, e.guardian, token.AccessToken)
+		_, actErr := vpnclient.ActivateGuardian(actCtx, e.guardian, token.AccessToken)
 		actCancel()
+		if actErr != nil {
+			LogWarn("Guardian activation failed: %s", vpnclient.RedactAuthSecrets(actErr.Error()))
+		} else {
+			LogInfo("Guardian account activation verified.")
+		}
 		e.refreshUserInfo()
 	}()
+}
+
+func (e *VpnEngine) completeSessionToken(sessionToken, email string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	token, err := vpnclient.FxaOAuthToken(ctx, sessionToken)
+	if err != nil {
+		LogError("Failed to obtain OAuth token: %v", err)
+		return fmt.Errorf("%w: %v", vpnclient.ErrOAuthExchangeFailed, err)
+	}
+
+	e.applyTokenSession(email, token)
 	return nil
+}
+
+func (e *VpnEngine) ensureBrowserSignInLocked() (*vpnclient.SignInProxy, *vpnclient.BrowserSignInManager, error) {
+	if e.signInProxy == nil {
+		p, err := vpnclient.NewSignInProxy(func(ctx context.Context, network, addr string) (net.Conn, error) {
+			e.mu.RLock()
+			apiProxy := e.settings.ApiProxy
+			tlsFrag := e.settings.TlsFragmentation
+			e.mu.RUnlock()
+			opts, err := parseControlPlaneProxyOptions(apiProxy, tlsFrag)
+			if err != nil {
+				opts = vpnclient.ControlPlaneTransportOptions{TLSFragment: tlsFrag}
+			}
+			return vpnclient.ControlPlaneDialContext(ctx, network, addr, opts)
+		})
+		if err != nil {
+			LogError("Browser Sign-In: loopback proxy startup failed: %v", err)
+			return nil, nil, err
+		}
+		p.SetLogFunc(func(format string, args ...any) {
+			LogWarn(format, args...)
+		})
+		e.signInProxy = p
+	}
+	if e.browserSignInMgr == nil {
+		p := e.signInProxy
+		e.browserSignInMgr = vpnclient.NewBrowserSignInManager(vpnclient.BrowserSignInDeps{
+			OnSuccess: func(email string, tok *vpnclient.TokenResponse) {
+				e.applyTokenSession(email, tok)
+			},
+			OnFinish: func() {
+				p.Disarm()
+			},
+			Logf: func(format string, args ...any) {
+				LogInfo(format, args...)
+			},
+		})
+	}
+	return e.signInProxy, e.browserSignInMgr, nil
+}
+
+// StartBrowserLogin arms the loopback sign-in proxy, creates a bounded one-time
+// session, and launches the isolated WebView2 browser sign-in window.
+func (e *VpnEngine) StartBrowserLogin(apiPort int, email, proxyAddr string) (vpnclient.BrowserSignInStatus, error) {
+	cleanEmail := strings.ToLower(strings.TrimSpace(email))
+	if proxyAddr != "" {
+		if err := configureAPIProxy(proxyAddr, e.settings.TlsFragmentation); err != nil {
+			LogWarn("Setting API proxy failed: %v", err)
+		} else {
+			e.mu.Lock()
+			e.settings.ApiProxy = proxyAddr
+			_ = saveSettings(e.settings)
+			e.mu.Unlock()
+		}
+	}
+
+	e.signInMu.Lock()
+	p, mgr, err := e.ensureBrowserSignInLocked()
+	e.signInMu.Unlock()
+	if err != nil {
+		return vpnclient.BrowserSignInStatus{}, fmt.Errorf("starting sign-in proxy: %w", err)
+	}
+
+	p.Arm(15 * time.Minute)
+	sess, err := mgr.Start(15 * time.Minute)
+	if err != nil {
+		p.Disarm()
+		return vpnclient.BrowserSignInStatus{}, err
+	}
+
+	signInURL := vpnclient.BrowserSignInURL(cleanEmail)
+	if _, err := launchBrowserSignInProcess(apiPort, sess.State, signInURL, p.Addr()); err != nil {
+		mgr.Cancel(sess.State)
+		return vpnclient.BrowserSignInStatus{}, fmt.Errorf("launching sign-in browser: %w", err)
+	}
+
+	LogInfo("Started isolated browser sign-in via loopback proxy %s", p.Addr())
+	return sess, nil
+}
+
+func (e *VpnEngine) CompleteBrowserLogin(state, email, sessionToken string) error {
+	e.signInMu.Lock()
+	mgr := e.browserSignInMgr
+	e.signInMu.Unlock()
+	if mgr == nil {
+		return errors.New("no active browser sign-in manager")
+	}
+	return mgr.Complete(state, email, sessionToken)
+}
+
+func (e *VpnEngine) GetBrowserLoginStatus(state string) (vpnclient.BrowserSignInStatus, bool) {
+	e.signInMu.Lock()
+	mgr := e.browserSignInMgr
+	e.signInMu.Unlock()
+	if mgr == nil {
+		return vpnclient.BrowserSignInStatus{}, false
+	}
+	return mgr.Status(state)
+}
+
+func (e *VpnEngine) CancelBrowserLogin(state string) {
+	e.CancelBrowserLoginWithReason(state, "")
+}
+
+func (e *VpnEngine) CancelBrowserLoginWithReason(state, reason string) {
+	e.signInMu.Lock()
+	mgr := e.browserSignInMgr
+	p := e.signInProxy
+	e.signInMu.Unlock()
+	if mgr != nil {
+		mgr.CancelWithReason(state, reason)
+	}
+	if p != nil {
+		p.Disarm()
+	}
+}
+
+func (e *VpnEngine) CloseSignInProxy() {
+	e.signInMu.Lock()
+	p := e.signInProxy
+	e.signInProxy = nil
+	e.signInMu.Unlock()
+	if p != nil {
+		_ = p.Close()
+	}
 }
 
 func (e *VpnEngine) Logout() error {
@@ -1933,12 +2070,42 @@ func (e *VpnEngine) UpdateSettings(s VpnSettings) {
 		s.UseSystemProxy, s.EnableTunMode, s.UseH3, s.GamingMode, s.SplitTunnelEnabled, s.DirectIranTraffic)
 }
 
-func configureAPIProxy(raw string, tlsFrag bool) error {
+func parseControlPlaneProxyOptions(raw string, tlsFrag bool) (vpnclient.ControlPlaneTransportOptions, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		tr, err := vpnclient.NewControlPlaneTransport(vpnclient.ControlPlaneTransportOptions{
-			TLSFragment: tlsFrag,
-		})
+		return vpnclient.ControlPlaneTransportOptions{TLSFragment: tlsFrag}, nil
+	}
+	formatted := raw
+	if !strings.Contains(formatted, "://") {
+		if strings.Contains(formatted, ":1080") || strings.Contains(formatted, ":10808") {
+			formatted = "socks5://" + formatted
+		} else {
+			formatted = "http://" + formatted
+		}
+	}
+	parsed, err := url.Parse(formatted)
+	if err != nil {
+		return vpnclient.ControlPlaneTransportOptions{}, err
+	}
+	var auth *proxy.Auth
+	if parsed.User != nil {
+		pwd, _ := parsed.User.Password()
+		auth = &proxy.Auth{User: parsed.User.Username(), Password: pwd}
+	}
+	return vpnclient.ControlPlaneTransportOptions{
+		ProxyURL:    parsed,
+		ProxyAuth:   auth,
+		TLSFragment: tlsFrag,
+	}, nil
+}
+
+func configureAPIProxy(raw string, tlsFrag bool) error {
+	opts, err := parseControlPlaneProxyOptions(raw, tlsFrag)
+	if err != nil {
+		return err
+	}
+	if opts.ProxyURL == nil {
+		tr, err := vpnclient.NewControlPlaneTransport(opts)
 		if err != nil {
 			return err
 		}
@@ -1951,36 +2118,13 @@ func configureAPIProxy(raw string, tlsFrag bool) error {
 		return nil
 	}
 
-	formatted := raw
-	if !strings.Contains(formatted, "://") {
-		if strings.Contains(formatted, ":1080") || strings.Contains(formatted, ":10808") {
-			formatted = "socks5://" + formatted
-		} else {
-			formatted = "http://" + formatted
-		}
-	}
-
-	parsed, err := url.Parse(formatted)
-	if err != nil {
-		return err
-	}
-
-	var auth *proxy.Auth
-	if parsed.User != nil {
-		pwd, _ := parsed.User.Password()
-		auth = &proxy.Auth{User: parsed.User.Username(), Password: pwd}
-	}
-
-	tr, err := vpnclient.NewControlPlaneTransport(vpnclient.ControlPlaneTransportOptions{
-		ProxyURL:  parsed,
-		ProxyAuth: auth,
-	})
+	tr, err := vpnclient.NewControlPlaneTransport(opts)
 	if err != nil {
 		return err
 	}
 
 	vpnclient.SetControlPlaneTransport(tr)
-	LogInfo("API requests (Firefox Accounts / Guardian) routed via proxy (%s, winhttp=%v)", parsed.Scheme, vpnclient.IsWinHTTPTransport(tr))
+	LogInfo("API requests (Firefox Accounts / Guardian) routed via proxy (%s, winhttp=%v)", opts.ProxyURL.Scheme, vpnclient.IsWinHTTPTransport(tr))
 	return nil
 }
 

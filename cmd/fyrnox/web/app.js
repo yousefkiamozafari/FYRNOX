@@ -1103,8 +1103,10 @@ function updateUI(status) {
   // Floating Exit Location Badge Latency
   const badgeLat = document.getElementById('badge-latency');
   if (badgeLat) {
-    const ms = isConnected ? (status.exit_latency > 0 ? status.exit_latency : (status.server ? status.server.ping_ms : 42)) : 42;
-    badgeLat.textContent = `${ms} ms`;
+    const ms = isConnected
+      ? (status.exit_latency > 0 ? status.exit_latency : (status.server && status.server.ping_ms > 0 ? status.server.ping_ms : 0))
+      : (status.server && status.server.ping_ms > 0 ? status.server.ping_ms : 0);
+    badgeLat.textContent = ms > 0 ? `${ms} ms` : '—';
   }
 
   // 9. Network Telemetry Card (Exit IP, Location, Latency)
@@ -1309,7 +1311,13 @@ function updateUI(status) {
     diagAdmin.textContent = status.is_admin ? 'ADMINISTRATOR' : 'STANDARD USER';
   }
 
-  // 11. Sidebar User Account Pill
+  // 11. Bottom-Left User Account Badge & Legacy Sidebar Pill
+  const userEmailLabel = document.getElementById('user-email-label');
+  if (userEmailLabel) {
+    userEmailLabel.textContent = status.is_logged_in
+      ? (status.user_email || 'Firefox Account')
+      : ((currentLang === 'fa') ? 'وارد نشده‌اید' : 'Not signed in');
+  }
   const userStatus = document.getElementById('sidebar-user-status');
   const userName = document.getElementById('sidebar-user-name');
   if (userStatus && userName) {
@@ -2624,6 +2632,8 @@ async function doLogin() {
   const passInput = document.getElementById('login-password');
   const proxyInput = document.getElementById('login-proxy');
   const errEl = document.getElementById('login-error');
+  const fallbackEl = document.getElementById('login-browser-fallback');
+  const browserBtn = document.getElementById('btn-browser-login');
   const submitBtn = document.getElementById('btn-do-login');
 
   const email = emailInput ? emailInput.value.trim() : '';
@@ -2643,6 +2653,7 @@ async function doLogin() {
     submitBtn.disabled = true;
   }
   if (errEl) errEl.style.display = 'none';
+  if (fallbackEl) fallbackEl.style.display = 'none';
 
   try {
     const res = await fetch('/api/login', {
@@ -2655,6 +2666,10 @@ async function doLogin() {
       if (errEl) {
         errEl.textContent = data.error;
         errEl.style.display = 'block';
+      }
+      if (data.suggest_browser && fallbackEl) {
+        fallbackEl.style.display = 'block';
+        if (browserBtn) browserBtn.style.borderColor = '#FF6A00';
       }
     } else if (data && data.need_2fa) {
       document.getElementById('login-form').style.display = 'none';
@@ -2672,6 +2687,75 @@ async function doLogin() {
     if (submitBtn) {
       submitBtn.textContent = 'Sign In';
       submitBtn.disabled = false;
+    }
+  }
+}
+
+async function doBrowserLogin() {
+  const emailInput = document.getElementById('login-email');
+  const proxyInput = document.getElementById('login-proxy');
+  const errEl = document.getElementById('login-error');
+  const fallbackEl = document.getElementById('login-browser-fallback');
+  const browserBtn = document.getElementById('btn-browser-login');
+
+  const email = emailInput ? emailInput.value.trim() : '';
+  const proxy = proxyInput ? proxyInput.value.trim() : '';
+
+  if (errEl) errEl.style.display = 'none';
+  if (browserBtn) {
+    browserBtn.textContent = 'Opening Firefox Sign-In Browser...';
+    browserBtn.disabled = true;
+  }
+
+  try {
+    const res = await fetch('/api/login/browser/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, proxy })
+    });
+    const data = await res.json();
+    if (!data || !data.ok || !data.session || !data.session.state) {
+      if (errEl) {
+        errEl.textContent = (data && data.error) ? data.error : 'Failed to start browser sign-in.';
+        errEl.style.display = 'block';
+      }
+      return;
+    }
+
+    const state = data.session.state;
+    if (browserBtn) browserBtn.textContent = 'Waiting for Mozilla sign-in in browser...';
+
+    for (let i = 0; i < 450; i++) {
+      await new Promise(r => setTimeout(r, 1500));
+      const stRes = await fetch('/api/login/browser/status?state=' + encodeURIComponent(state));
+      if (!stRes.ok) break;
+      const st = await stRes.json();
+      if (st.step === 'waiting_for_verification' && browserBtn) {
+        browserBtn.textContent = 'Waiting for email / 2FA confirmation...';
+      } else if (st.step === 'exchanging_tokens' && browserBtn) {
+        browserBtn.textContent = 'Issuing VPN tokens...';
+      } else if (st.step === 'done') {
+        if (fallbackEl) fallbackEl.style.display = 'none';
+        closeModal('login-modal');
+        fetchStatus();
+        return;
+      } else if (st.step === 'failed' || st.step === 'cancelled') {
+        if (errEl) {
+          errEl.textContent = st.error || 'Browser sign-in was cancelled.';
+          errEl.style.display = 'block';
+        }
+        return;
+      }
+    }
+  } catch (err) {
+    if (errEl) {
+      errEl.textContent = 'Browser sign-in error: ' + err.message;
+      errEl.style.display = 'block';
+    }
+  } finally {
+    if (browserBtn) {
+      browserBtn.textContent = 'Sign in with Browser (Recommended for CAPTCHA / 406)';
+      browserBtn.disabled = false;
     }
   }
 }
@@ -3444,7 +3528,7 @@ document.addEventListener('DOMContentLoaded', () => {
 function copyExitInfo() {
   const cityEl = document.getElementById('badge-city');
   const latEl = document.getElementById('badge-latency');
-  const text = `${cityEl ? cityEl.textContent : 'JOHANNESBURG, ZA'} (Latency: ${latEl ? latEl.textContent : '42 ms'})`;
+  const text = `${cityEl ? cityEl.textContent : 'JOHANNESBURG, ZA'} (Latency: ${latEl ? latEl.textContent : '—'})`;
   if (navigator.clipboard) {
     navigator.clipboard.writeText(text);
   }

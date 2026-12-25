@@ -1,5 +1,5 @@
 $ErrorActionPreference = "Continue"
-$repoRoot = "C:\Users\LouiNoor\.gemini\antigravity\scratch\FoxyVPN-Windows"
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 Set-Location $repoRoot
 
 Write-Host "=========================================================="

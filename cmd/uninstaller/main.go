@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"unsafe"
 
@@ -51,16 +52,26 @@ func main() {
 	cmdKill.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 	_ = cmdKill.Run()
 
-	// 2. Restore Windows proxy in registry cleanly and refresh system cache
-	if k, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Internet Settings`, registry.SET_VALUE); err == nil {
-		_ = k.SetDWordValue("ProxyEnable", 0)
-		_ = k.SetStringValue("ProxyServer", "")
+	// 2. Restore Windows proxy only if it still points to FYRNOX's local proxy
+	proxyCleared := false
+	if k, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Internet Settings`, registry.QUERY_VALUE|registry.SET_VALUE); err == nil {
+		if ps, _, err := k.GetStringValue("ProxyServer"); err == nil {
+			low := strings.ToLower(ps)
+			if strings.Contains(low, "127.0.0.1:20809") || strings.Contains(low, "127.0.0.1:20808") ||
+				strings.Contains(low, "localhost:20809") || strings.Contains(low, "localhost:20808") {
+				_ = k.SetDWordValue("ProxyEnable", 0)
+				_ = k.SetStringValue("ProxyServer", "")
+				proxyCleared = true
+			}
+		}
 		_ = k.Close()
 	}
-	wininet := syscall.NewLazyDLL("wininet.dll")
-	procInternetSetOption := wininet.NewProc("InternetSetOptionW")
-	procInternetSetOption.Call(0, 39, 0, 0) // INTERNET_OPTION_SETTINGS_CHANGED
-	procInternetSetOption.Call(0, 37, 0, 0) // INTERNET_OPTION_REFRESH
+	if proxyCleared {
+		wininet := syscall.NewLazyDLL("wininet.dll")
+		procInternetSetOption := wininet.NewProc("InternetSetOptionW")
+		procInternetSetOption.Call(0, 39, 0, 0) // INTERNET_OPTION_SETTINGS_CHANGED
+		procInternetSetOption.Call(0, 37, 0, 0) // INTERNET_OPTION_REFRESH
+	}
 
 	// 3. Remove Desktop shortcut
 	home, _ := os.UserHomeDir()

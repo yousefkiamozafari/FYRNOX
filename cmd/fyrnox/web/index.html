@@ -151,20 +151,20 @@
                   <div class="quota-metrics-row">
                     <div class="quota-used-col">
                       <span class="quota-label" data-i18n="quota_used_lbl">Used:</span>
-                      <span class="quota-val font-mono" id="quota-used-val">8.7</span>
+                      <span class="quota-val font-mono" id="quota-used-val">—</span>
                       <span class="quota-max-lbl" id="quota-max-val">/ 50.0 GB</span>
                     </div>
                     <div class="quota-rem-col">
                       <span class="quota-label" data-i18n="quota_rem_lbl">Remaining:</span>
-                      <span class="quota-rem-val font-mono cyan-highlight" id="quota-rem-val">41.3 GB</span>
+                      <span class="quota-rem-val font-mono cyan-highlight" id="quota-rem-val">—</span>
                     </div>
                   </div>
                   <div class="quota-progress-track">
-                    <div class="quota-progress-fill" id="quota-progress-fill" style="width: 17%;"></div>
+                    <div class="quota-progress-fill" id="quota-progress-fill" style="width: 0%;"></div>
                   </div>
                   <div class="quota-footer-row">
                     <span class="quota-reset-text" id="quota-reset-text">Resets: 1st of next month</span>
-                    <span class="quota-pct-text font-mono" id="quota-pct-val">17%</span>
+                    <span class="quota-pct-text font-mono" id="quota-pct-val">0%</span>
                   </div>
                 </div>
 
@@ -192,7 +192,7 @@
                       <span class="badge-metric-label">
                         <span class="badge-bolt-icon">⚡</span> <span data-i18n="badge_latency">Latency</span>
                       </span>
-                      <span class="badge-metric-val font-mono" id="badge-latency">42 ms</span>
+                      <span class="badge-metric-val font-mono" id="badge-latency">—</span>
                     </div>
                   </div>
                 </div>
@@ -842,7 +842,7 @@
           <img src="favicon.png" alt="Avatar" class="user-avatar-img">
         </div>
         <div class="user-info-wrap">
-          <span class="user-email-text" id="user-email-label">user@fyrnox.app</span>
+          <span class="user-email-text" id="user-email-label">Not signed in</span>
           <div class="user-tier-row">
             <span class="user-tier-pill">Premium</span>
           </div>
@@ -974,7 +974,11 @@
             <input type="text" id="login-proxy" class="form-input" placeholder="127.0.0.1:10808">
           </div>
           <div id="login-error" class="form-error-msg" style="display: none;"></div>
+          <div id="login-browser-fallback" class="twofa-alert-box" style="display: none; margin-bottom: 8px;" data-i18n="login_browser_fallback">
+            Automatic anti-bot challenge is unavailable on this network. Please use Sign in with Browser below.
+          </div>
           <button id="btn-do-login" class="form-submit-btn" onclick="doLogin()" data-i18n="btn_sign_in">Sign In</button>
+          <button id="btn-browser-login" type="button" class="form-submit-btn" style="margin-top: 8px; background: rgba(255, 106, 0, 0.16); border: 1px solid rgba(255, 106, 0, 0.45);" onclick="doBrowserLogin()" data-i18n="btn_browser_sign_in">Sign in with Browser (Recommended for CAPTCHA / 406)</button>
         </div>
 
         <div id="twofa-form" class="modal-form-vertical" style="display: none;">

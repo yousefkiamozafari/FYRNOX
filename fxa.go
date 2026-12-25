@@ -6,6 +6,7 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -223,6 +224,11 @@ func fxaDoWith406Fallback(ctx context.Context, newRequest func() (*http.Request,
 		if resp.StatusCode != http.StatusNotAcceptable {
 			return resp, nil
 		}
+		finalHost := ""
+		if resp.Request != nil && resp.Request.URL != nil {
+			finalHost = resp.Request.URL.Hostname()
+		}
+		log.Printf("[WARN] FxA control-plane HTTP 406 host=%s content_type=%q", finalHost, resp.Header.Get("Content-Type"))
 		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		resp.Body.Close()
 
@@ -367,7 +373,7 @@ func fxaOAuthToken(ctx context.Context, sessionToken string) (*TokenResponse, er
 
 	tokenURL := fxaAuthServer + "/oauth/token"
 
-	resp, err := fxaDo(ctx, func() (*http.Request, error) {
+	resp, err := fxaDoWith406Fallback(ctx, func() (*http.Request, error) {
 		authHeader, err := hawkHeader("POST", tokenURL, hawkID, hawkKey, string(bodyJSON))
 		if err != nil {
 			return nil, fmt.Errorf("generating hawk header: %w", err)
@@ -380,6 +386,11 @@ func fxaOAuthToken(ctx context.Context, sessionToken string) (*TokenResponse, er
 		req.Header.Set("Authorization", authHeader)
 		applyMozillaVPNHeaders(req)
 		return req, nil
+	}, func(ctx context.Context, solved int) (*http.Response, error) {
+		if solved != 0 {
+			return nil, nil
+		}
+		return fxaOAuthCodeExchange(ctx, hawkID, hawkKey)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("oauth token request: %w", err)
@@ -501,4 +512,148 @@ func FxaOAuthToken(ctx context.Context, sessionToken string) (*TokenResponse, er
 
 func FxaRefreshToken(ctx context.Context, refreshToken string) (*TokenResponse, error) {
 	return fxaRefreshToken(ctx, refreshToken)
+}
+
+// FxaSessionStatus checks whether a sessionToken has been verified by Mozilla.
+func FxaSessionStatus(ctx context.Context, sessionToken string) (bool, error) {
+	hawkID, hawkKey, err := deriveHawkCredentials(sessionToken, "sessionToken")
+	if err != nil {
+		return false, fmt.Errorf("deriving hawk credentials: %w", err)
+	}
+	statusURL := fxaAuthServer + "/recovery_email/status"
+	resp, err := fxaDo(ctx, func() (*http.Request, error) {
+		authHeader, err := hawkHeader(http.MethodGet, statusURL, hawkID, hawkKey, "")
+		if err != nil {
+			return nil, fmt.Errorf("generating hawk header: %w", err)
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, statusURL, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Authorization", authHeader)
+		applyMozillaVPNHeaders(req)
+		return req, nil
+	})
+	if err != nil {
+		return false, err
+	}
+	defer resp.Body.Close()
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, 16*1024))
+	if resp.StatusCode != http.StatusOK {
+		return false, newFxaAPIError(resp.StatusCode, data)
+	}
+	var out struct {
+		Verified bool `json:"verified"`
+	}
+	if err := json.Unmarshal(data, &out); err != nil {
+		return false, fmt.Errorf("parsing session status: %w", err)
+	}
+	return out.Verified, nil
+}
+
+// FxaDestroySession destroys a temporary FxA session token after OAuth exchange.
+func FxaDestroySession(ctx context.Context, sessionToken string) error {
+	hawkID, hawkKey, err := deriveHawkCredentials(sessionToken, "sessionToken")
+	if err != nil {
+		return err
+	}
+	destroyURL := fxaAuthServer + "/session/destroy"
+	body := "{}"
+	resp, err := fxaDo(ctx, func() (*http.Request, error) {
+		authHeader, err := hawkHeader(http.MethodPost, destroyURL, hawkID, hawkKey, body)
+		if err != nil {
+			return nil, err
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, destroyURL, strings.NewReader(body))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", authHeader)
+		applyMozillaVPNHeaders(req)
+		return req, nil
+	})
+	if err != nil {
+		return err
+	}
+	resp.Body.Close()
+	return nil
+}
+
+// fxaOAuthCodeExchange performs a PKCE S256 authorization code exchange when
+// the direct fxa-credentials grant receives HTTP 406.
+func fxaOAuthCodeExchange(ctx context.Context, hawkID string, hawkKey []byte) (*http.Response, error) {
+	var verifierBytes [32]byte
+	if _, err := rand.Read(verifierBytes[:]); err != nil {
+		return nil, err
+	}
+	verifier := base64.RawURLEncoding.EncodeToString(verifierBytes[:])
+	challengeSum := sha256.Sum256([]byte(verifier))
+	var stateBytes [16]byte
+	if _, err := rand.Read(stateBytes[:]); err != nil {
+		return nil, err
+	}
+	state := hex.EncodeToString(stateBytes[:])
+
+	authURL := fxaAuthServer + "/oauth/authorization"
+	authPayload, _ := json.Marshal(map[string]string{
+		"client_id":             firefoxClientID,
+		"response_type":         "code",
+		"scope":                 oauthScope,
+		"state":                 state,
+		"access_type":           "offline",
+		"code_challenge":        base64.RawURLEncoding.EncodeToString(challengeSum[:]),
+		"code_challenge_method": "S256",
+	})
+	authHeader, err := hawkHeader(http.MethodPost, authURL, hawkID, hawkKey, string(authPayload))
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, authURL, bytes.NewReader(authPayload))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", authHeader)
+	applyFirefoxHeaders(req)
+	resp, err := doControlPlane(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotAcceptable {
+		return nil, nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, newFxaAPIError(resp.StatusCode, []byte(readErrorBody(resp.Body)))
+	}
+	var authResp struct {
+		Code  string `json:"code"`
+		State string `json:"state"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 16*1024)).Decode(&authResp); err != nil || authResp.Code == "" || authResp.State != state {
+		return nil, errors.New("invalid OAuth authorization response")
+	}
+
+	tokPayload, _ := json.Marshal(map[string]string{
+		"client_id":     firefoxClientID,
+		"grant_type":    "authorization_code",
+		"code":          authResp.Code,
+		"code_verifier": verifier,
+	})
+	tokReq, err := http.NewRequestWithContext(ctx, http.MethodPost, fxaOAuthTokenURL, bytes.NewReader(tokPayload))
+	if err != nil {
+		return nil, err
+	}
+	tokReq.Header.Set("Content-Type", "application/json")
+	applyFirefoxHeaders(tokReq)
+	tokResp, err := doControlPlane(tokReq)
+	if err != nil {
+		return nil, err
+	}
+	if tokResp.StatusCode == http.StatusNotAcceptable {
+		tokResp.Body.Close()
+		return nil, nil
+	}
+	return tokResp, nil
 }

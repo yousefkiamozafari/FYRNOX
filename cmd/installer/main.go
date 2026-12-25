@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"unsafe"
 
@@ -50,9 +51,35 @@ func showMsg(title, msg string, uType uint) int {
 	return int(ret)
 }
 
+func psQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
+}
+
+func isWebView2Installed() bool {
+	for _, view := range []uint32{registry.WOW64_32KEY, registry.WOW64_64KEY} {
+		for _, root := range []registry.Key{registry.LOCAL_MACHINE, registry.CURRENT_USER} {
+			for _, sub := range []string{
+				`SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}`,
+				`SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}`,
+			} {
+				k, err := registry.OpenKey(root, sub, registry.QUERY_VALUE|view)
+				if err != nil {
+					continue
+				}
+				pv, _, err := k.GetStringValue("pv")
+				_ = k.Close()
+				if err == nil && pv != "" && pv != "0.0.0.0" {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 func createShortcut(targetExe, shortcutPath, iconPath, workDir string) error {
-	script := fmt.Sprintf(`$ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut('%s'); $s.TargetPath = '%s'; $s.WorkingDirectory = '%s'; $s.IconLocation = '%s'; $s.Save()`,
-		shortcutPath, targetExe, workDir, iconPath)
+	script := fmt.Sprintf(`$ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut(%s); $s.TargetPath = %s; $s.WorkingDirectory = %s; $s.IconLocation = %s; $s.Save()`,
+		psQuote(shortcutPath), psQuote(targetExe), psQuote(workDir), psQuote(iconPath))
 	cmd := exec.Command("powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", script)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 	return cmd.Run()
@@ -99,18 +126,31 @@ func main() {
 		os.Exit(1)
 	}
 
-	// 3. Write files
+	// 3. Write files and abort on any write error
 	targetExe := filepath.Join(installDir, "Fyrnox.exe")
 	targetUninstaller := filepath.Join(installDir, "Uninstall.exe")
 	targetIcon := filepath.Join(installDir, "icon.ico")
 	targetReadme := filepath.Join(installDir, "README.md")
 	targetWintun := filepath.Join(installDir, "wintun.dll")
 
-	_ = os.WriteFile(targetExe, fyrnoxExe, 0755)
-	_ = os.WriteFile(targetUninstaller, uninstallExe, 0755)
-	_ = os.WriteFile(targetIcon, iconIco, 0644)
-	_ = os.WriteFile(targetReadme, readmeMd, 0644)
-	_ = os.WriteFile(targetWintun, wintunDll, 0644)
+	for _, f := range []struct {
+		path string
+		data []byte
+		perm os.FileMode
+	}{
+		{targetExe, fyrnoxExe, 0755},
+		{targetUninstaller, uninstallExe, 0755},
+		{targetIcon, iconIco, 0644},
+		{targetReadme, readmeMd, 0644},
+		{targetWintun, wintunDll, 0644},
+	} {
+		if err := os.WriteFile(f.path, f.data, f.perm); err != nil {
+			if !*silent {
+				showMsg("Setup Error", fmt.Sprintf("Failed to write %s: %v", filepath.Base(f.path), err), mbOK)
+			}
+			os.Exit(1)
+		}
+	}
 
 	// 4. Create Desktop Shortcut
 	home, _ := os.UserHomeDir()
@@ -145,16 +185,20 @@ func main() {
 		_ = k.SetStringValue("URLInfoAbout", "https://github.com/yousefkiamozafari")
 		_ = k.SetDWordValue("NoModify", 1)
 		_ = k.SetDWordValue("NoRepair", 1)
-		_ = k.SetDWordValue("EstimatedSize", uint32(len(fyrnoxExe)+len(uninstallExe))/1024)
+		_ = k.SetDWordValue("EstimatedSize", uint32(len(fyrnoxExe)+len(uninstallExe)+len(wintunDll))/1024)
 		_ = k.Close()
 	}
 
 	if !*silent {
+		wv2Note := ""
+		if !isWebView2Installed() {
+			wv2Note = "\n\nNote: Microsoft Edge WebView2 Runtime was not detected. Install it from Microsoft if the desktop UI opens in your browser."
+		}
 		launchResp := showMsg("Fyrnox Setup Complete",
 			fmt.Sprintf("Fyrnox v%s has been installed successfully!\n\n"+
-				"Shortcuts have been created on your Desktop and Start Menu.\n\n"+
+				"Shortcuts have been created on your Desktop and Start Menu.%s\n\n"+
 				"Would you like to launch Fyrnox now?\n\n"+
-				"برنامه با موفقیت نصب شد! آیا مایلید اکنون Fyrnox اجرا شود؟", AppVersion),
+				"برنامه با موفقیت نصب شد! آیا مایلید اکنون Fyrnox اجرا شود؟", AppVersion, wv2Note),
 			mbYesNo|mbIconInfo)
 
 		if launchResp == idYes {

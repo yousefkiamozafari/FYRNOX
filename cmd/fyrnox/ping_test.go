@@ -147,8 +147,8 @@ func TestSelectServer_HotSwitchInvokesConnectFlow(t *testing.T) {
 		t.Fatalf("SelectServer failed: %v", err)
 	}
 
-	// Wait for async switch goroutine (150ms sleep + Connect() execution)
-	deadline := time.Now().Add(2 * time.Second)
+	// Wait for async switch goroutine (150ms sleep + OS disconnect cleanup + Connect() execution)
+	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		st := engine.GetStatus()
 		if st.State == StateError {

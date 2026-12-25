@@ -832,7 +832,7 @@
       const codeEl = document.getElementById('badge-code');
       const cityEl = document.getElementById('badge-city');
       const latEl = document.getElementById('badge-latency');
-      const badgeWrap = document.getElementById('globe-exit-badge');
+      const badgeWrap = document.getElementById('floating-exit-badge');
 
       if (!badgeWrap || !this.destGeo) return;
 
@@ -855,7 +855,7 @@
       }
 
       if (latEl) {
-        latEl.textContent = this.exitLatency > 0 ? `${this.exitLatency} ms` : '42 ms';
+        latEl.textContent = this.exitLatency > 0 ? `${this.exitLatency} ms` : '—';
       }
     }
 

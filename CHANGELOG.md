@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.2.0] - 2026-12-26
+
+### Added
+- **Isolated WebView2 Browser Sign-In (`-browser-signin`):** Ephemeral WebView2 subprocess with scoped loopback `SignInProxy` (`127.0.0.1:0`, HTTPS `:443` host allowlist), `fxaccounts:login` WebChannel origin validation, one-time state tokens, session verification polling with fast-fail on rejection, OAuth exchange, and temporary session destruction (`browser_signin.go`, `signin_proxy.go`, `cmd/fyrnox/browser_signin_windows.go`).
+- **Typed Auth Error Classification & Redaction:** Added `auth_errors.go` (`AuthError`, `ClassifyAuthError`, `RedactAuthSecrets`) and API routes `/api/login/browser/{start,status,complete,cancel}`.
+- **Windows ARM64 Release Packaging:** Extended `scripts/build_dist.ps1` to build and PE-verify Portable (`.zip`) and Installer (`.exe`) packages for `amd64`, `arm64`, and `386` with `dist/SHA256SUMS.txt`.
+- **Flagship Bilingual README & Animated Visuals:** Rewrote `README.md` with custom GitHub-compatible animated SVGs (`docs/assets/fyrnox-hero.svg`, `docs/assets/fyrnox-architecture.svg`), real captured screenshots across all 4 tabs, and separate English and RTL Persian sections.
+
+### Fixed
+- **Direct FxA / Fastly Alignment:** Unified `FirefoxUserAgent()` and `Accept-Encoding: identity` in `fastly.go`, added whitespace-tolerant `init(...)` parsing, safe metadata logging on 406/errors, and OAuth PKCE (`S256`) fallback in `fxa.go`.
+- **UI, Globe & Layout Fixes:** Removed remaining `42 ms` fallbacks and fake initial quota values (`8.7 / 50.0 GB`), fixed `globe.js` badge selector (`#globe-exit-badge` → `#floating-exit-badge`), synced `#user-email-label` with live account status, fixed overlap between `#dash-user-badge` and `#main-nav-dock`, increased telemetry card height to contain sparklines, and added bottom scroll clearance for `.view-panel.active`.
+- **Installer & Uninstaller Safety:** `cmd/installer/main.go` checks `os.WriteFile` errors, safely escapes PowerShell shortcut strings, includes `wintun.dll` in `EstimatedSize`, and checks WebView2 Runtime presence. `cmd/uninstaller/main.go` only clears WinINet proxy when pointing to FYRNOX ports (`20808/20809`).
+- **Repository Hygiene:** Deduplicated `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` in sign-in subprocess env, removed hardcoded local user paths from `scripts/*.ps1`, added `dist/`, `folderico-*.ico`, and debug dump patterns to `.gitignore`, and aligned `TestDisconnectSpeed` / `TestSelectServer_HotSwitchInvokesConnectFlow` timeouts.
+
+---
+
 ## [1.1.0] - 2026-11-26
 
 ### Added

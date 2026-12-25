@@ -15,9 +15,10 @@ param(
 )
 
 # 1. Retrieve Git Credential Manager Token
-$gcmPath = "C:\Users\Yousef Kia\AppData\Local\Microsoft\WinGet\Packages\Git.MinGit_Microsoft.Winget.Source_8wekyb3d8bbwe\ucrt64\bin\git-credential-manager.exe"
-if (-not (Test-Path $gcmPath)) {
-    $gcmPath = (Get-Command "git-credential-manager" -ErrorAction SilentlyContinue).Source
+$gcmPath = (Get-Command "git-credential-manager" -ErrorAction SilentlyContinue).Source
+if (-not $gcmPath -and $env:LOCALAPPDATA) {
+    $gcmCandidate = Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Packages\Git.MinGit_Microsoft.Winget.Source_8wekyb3d8bbwe\ucrt64\bin\git-credential-manager.exe"
+    if (Test-Path $gcmCandidate) { $gcmPath = $gcmCandidate }
 }
 
 $token = $null

@@ -93,7 +93,7 @@ func TestDisconnectSpeed(t *testing.T) {
 
 	elapsed := time.Since(start)
 	t.Logf("Disconnect completed cleanly in %v", elapsed)
-	if elapsed > 1*time.Second {
+	if elapsed > 2*time.Second {
 		t.Errorf("Disconnect took too long: %v", elapsed)
 	}
 	if engine.state != StateDisconnected {

@@ -1,5 +1,6 @@
 # Binaries and build outputs
 build/
+dist/
 *.exe
 *.dll
 !cmd/fyrnox/wintun*.dll
@@ -23,6 +24,12 @@ tmp/
 *.state
 icon64.png
 icon86.png
+folderico-*.ico
+
+# Stray debug scripts and screenshots
+test_cdp.py
+render_e4*.py
+screenshot_*.png
 
 # IDE / OS specific
 .vscode/
