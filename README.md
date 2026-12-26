@@ -117,7 +117,7 @@ go test -count=1 ./...
 - **No telemetry SDKs or developer backend servers:** All credentials are stored locally at `%USERPROFILE%\.firefox-vpn-tokens.json` with restricted permissions. See [PRIVACY.md](PRIVACY.md).
 - **WFP IPv6 Status:** Dynamic 3-layer WFP IPv6 leak-prevention code is included (`cmd/fyrnox/wfp_windows.go`) and unit-tested with mocks; native Windows BFE packet-capture validation in an isolated VM remains tracked separately before claiming production-verified IPv6 kill-switch guarantees.
 - **Security disclosures:** See [SECURITY.md](SECURITY.md).
-- **License:** Distributed under the [MIT License](LICENSE). Copyright © 2026 Yousef Kia.
+- **License:** Distributed under the [MIT License](LICENSE). Copyright © 2026 Yousef Kiamozafari.
 
 ---
 
@@ -195,6 +195,6 @@ go test -count=1 ./...
 
 - هیچ SDK ردیابی یا سرور واسط توسعه‌دهنده در برنامه وجود ندارد؛ اطلاعات نشست فقط روی سیستم شما در `%USERPROFILE%\.firefox-vpn-tokens.json` ذخیره می‌شود ([PRIVACY.md](PRIVACY.md)).
 - زیرسیستم سه‌لایه WFP برای جلوگیری از نشت IPv6 در کد موجود و با تست‌های ماک بررسی شده است؛ تأیید نهایی آن روی ماشین مجازی ایزوله ویندوز به‌صورت جداگانه پیگیری می‌شود.
-- منتشرشده تحت مجوز متن‌باز **[MIT License](LICENSE)** — توسعه‌دهنده: [یوسف کیا](https://github.com/yousefkiamozafari).
+- منتشرشده تحت مجوز متن‌باز **[MIT License](LICENSE)** — توسعه‌دهنده: [یوسف کیامظفری](https://github.com/yousefkiamozafari).
 
 </div>
