@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -44,15 +45,28 @@ func TestCompareSemVer(t *testing.T) {
 }
 
 func TestValidateReleaseURL(t *testing.T) {
-	good := "https://github.com/yousefkiamozafari/FYRNOX/releases/tag/v1.3.0"
-	if !isAllowedReleaseURL(good) {
-		t.Errorf("expected allowed URL: %s", good)
+	goodList := []string{
+		"https://github.com/yousefkiamozafari/FYRNOX/releases/tag/v1.3.0",
+		"https://github.com/yousefkiamozafari/FYRNOX",
+		"https://github.com/yousefkiamozafari/FYRNOX#readme",
+		"https://github.com/yousefkiamozafari/FYRNOX#english",
+		"https://github.com/yousefkiamozafari/FYRNOX#persian",
+	}
+	for _, good := range goodList {
+		if !isAllowedReleaseURL(good) {
+			t.Errorf("expected allowed URL: %s", good)
+		}
 	}
 	bad := []string{
 		"",
 		"http://github.com/yousefkiamozafari/FYRNOX/releases/tag/v1.3.0",
+		"http://github.com/yousefkiamozafari/FYRNOX#readme",
 		"https://evil.example/yousefkiamozafari/FYRNOX/releases/tag/v1.3.0",
 		"https://github.com/other/repo/releases/tag/v1.3.0",
+		"https://github.com/other/repo#readme",
+		"https://github.com/yousefkiamozafari/FYRNOX/issues",
+		"https://github.com/yousefkiamozafari/FYRNOX#unexpected",
+		"https://github.com/yousefkiamozafari/FYRNOX?redirect=https://evil.example#readme",
 		"https://github.com/yousefkiamozafari/FYRNOX/releases/../../other/repo/releases/tag/v1.0.0",
 		"https://user@github.com/yousefkiamozafari/FYRNOX/releases/tag/v1.3.0",
 		"https://github.com/yousefkiamozafari/FYRNOX/releases\\..\\evil",
@@ -62,6 +76,31 @@ func TestValidateReleaseURL(t *testing.T) {
 		if isAllowedReleaseURL(u) {
 			t.Errorf("expected rejected URL: %q", u)
 		}
+	}
+}
+
+func TestHandleUpdateOpen_Allowlist(t *testing.T) {
+	srv := NewApiServer(NewVpnEngine(), 18080)
+
+	// Reject disallowed URL with HTTP 400
+	badReq := httptest.NewRequest(http.MethodPost, "/api/update/open", strings.NewReader(`{"url":"https://evil.example/phish"}`))
+	badRec := httptest.NewRecorder()
+	srv.handleUpdateOpen(badRec, badReq)
+	if badRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for disallowed URL, got %d (%s)", badRec.Code, badRec.Body.String())
+	}
+
+	// Reject path-traversal URL with HTTP 400
+	travReq := httptest.NewRequest(http.MethodPost, "/api/update/open", strings.NewReader(`{"url":"https://github.com/yousefkiamozafari/FYRNOX/releases/../../evil"}`))
+	travRec := httptest.NewRecorder()
+	srv.handleUpdateOpen(travRec, travReq)
+	if travRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for traversal URL, got %d", travRec.Code)
+	}
+
+	// Ensure README URL passes validation check (without actually launching browser in unit test)
+	if !isAllowedReleaseURL(projectReadmeURL) {
+		t.Fatalf("projectReadmeURL rejected: %s", projectReadmeURL)
 	}
 }
 
@@ -88,7 +127,7 @@ func TestUpdateChecker_States(t *testing.T) {
 		TTL:            6 * time.Hour,
 	})
 	st := uc.Check(true)
-	if !st.UpdateAvailable || st.State != "available" || st.LatestVersion != "1.4.0" {
+	if !st.UpdateAvailable || st.State != "available" || st.LatestVersion != "1.4.0" || st.ReadmeURL != projectReadmeURL {
 		t.Fatalf("unexpected available status: %+v", st)
 	}
 

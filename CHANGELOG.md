@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.3.1] - 2026-12-29
+
+### Added
+- **Safe In-Place Installer Upgrade (#30):** Replaced forced `taskkill /F` and direct in-place overwrites in `cmd/installer/main.go` with a pure-Go Win32 named shutdown event handshake (`Local\FYRNOX_GracefulShutdown` in `cmd/fyrnox/shutdown_event_windows.go`), exclusive file-lock detection with an 8-second bounded wait and `Retry / Cancel` fallback for older running versions (exit `2` in `-silent` mode), staged `.tmp.<pid>` + `Sync()` atomic binary replacement (`cmd/installer/upgrade.go`), and `preserveAutoStartPath()` to keep existing `HKCU\...\Run\Fyrnox` entries (and `--minimized`) intact.
+
+### Changed
+- **Settings `Check for Update` → Direct Project README Redirect (#30):** Moved the single `Check for Update` button and inline status row into **System Tray, Startup & Updates** alongside `Auto-check for Updates`, added an explicit `Open Project README` button (`https://github.com/yousefkiamozafari/FYRNOX#readme`) in Settings and the top update banner, hardened `isAllowedReleaseURL()` with `net/url.Parse` (rejecting query strings, userinfo, backslashes, `..`, and unapproved fragments), and refreshed live `latestUpdateStatus` inside `applyLanguage()` so EN↔FA toggles preserve update messages.
+
+### Notes
+- **Upgrading from `v1.3.0`:** If `v1.3.0` is running when launching the `v1.3.1` installer, Setup displays a safe `Retry / Cancel` prompt once (since `v1.3.0` predates `Local\FYRNOX_GracefulShutdown`). Upgrades from `v1.3.1+` onward shut down cleanly and automatically.
+
+---
+
 ## [1.3.0] - 2026-12-29
 
 ### Added

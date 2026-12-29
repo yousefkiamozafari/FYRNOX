@@ -173,11 +173,14 @@ const I18N = {
     set_start_windows_sub: 'Launch FYRNOX automatically at sign-in (starts minimized when Minimize to Tray is enabled)',
     set_auto_updates_title: 'Auto-check for Updates',
     set_auto_updates_sub: 'Periodically check GitHub Releases in the background (never downloads or runs files automatically)',
-    btn_check_updates: 'Check for Updates',
+    btn_check_updates: 'Check for Update',
     btn_checking_updates: 'Checking...',
-    btn_view_release: 'View Release',
+    btn_view_release: 'Open Project README',
+    btn_open_readme: 'Open Project README',
+    set_check_update_title: 'Software Updates',
+    update_status_idle: 'Check GitHub for the latest FYRNOX version',
     update_available_tpl: 'FYRNOX v{ver} is available on GitHub.',
-    update_up_to_date: 'You are on the latest version.',
+    update_up_to_date: "You're up to date",
     update_offline: 'Update check unavailable (offline or unreachable).',
     update_rate_limited: 'GitHub API rate limit reached. Try again later.',
     fav_add: 'Pin server to Favorites',
@@ -430,9 +433,12 @@ const I18N = {
     set_auto_updates_sub: 'بررسی دوره‌ای GitHub Releases در پس‌زمینه (بدون دانلود یا اجرای خودکار فایل‌ها)',
     btn_check_updates: 'بررسی به‌روزرسانی',
     btn_checking_updates: 'در حال بررسی...',
-    btn_view_release: 'مشاهده نسخه جدید',
+    btn_view_release: 'ورود به صفحه README پروژه',
+    btn_open_readme: 'ورود به صفحه README پروژه',
+    set_check_update_title: 'به‌روزرسانی نرم‌افزار',
+    update_status_idle: 'بررسی آخرین نسخه FYRNOX در GitHub',
     update_available_tpl: 'نسخه جدید FYRNOX v{ver} در GitHub منتشر شده است.',
-    update_up_to_date: 'شما از آخرین نسخه استفاده می‌کنید.',
+    update_up_to_date: 'برنامه به‌روز است',
     update_offline: 'بررسی به‌روزرسانی در دسترس نیست (آفلاین یا عدم دسترسی).',
     update_rate_limited: 'محدودیت نرخ درخواست GitHub؛ بعداً دوباره تلاش کنید.',
     fav_add: 'افزودن به علاقه‌مندی‌ها',
@@ -3133,6 +3139,9 @@ function applyLanguage(lang) {
   if (currentStatus) {
     updateUI(currentStatus);
   }
+  if (latestUpdateStatus) {
+    renderUpdateStatus(latestUpdateStatus);
+  }
 
   // Update topbar title
   switchNav(activeNav);
@@ -3901,20 +3910,24 @@ async function selectFastestServer() {
   }
 }
 
+const PROJECT_README_URL = 'https://github.com/yousefkiamozafari/FYRNOX#readme';
+
 function renderUpdateStatus(st) {
   latestUpdateStatus = st;
   const textEl = document.getElementById('update-status-text');
+  const readmeBtn = document.getElementById('btn-open-readme');
   const banner = document.getElementById('update-banner');
   const bannerText = document.getElementById('update-banner-text');
   const t = (I18N[currentLang]) || I18N.en;
 
   if (!st) return;
 
+  const hasUpdate = Boolean(st.update_available && st.latest_version);
   let msg = '';
   if (st.state === 'available' && st.latest_version) {
     msg = (t.update_available_tpl || 'FYRNOX v{ver} is available on GitHub.').replace('{ver}', st.latest_version);
   } else if (st.state === 'up_to_date') {
-    msg = t.update_up_to_date || 'You are on the latest version.';
+    msg = t.update_up_to_date || "You're up to date";
   } else if (st.state === 'offline') {
     msg = t.update_offline || 'Update check unavailable (offline or unreachable).';
   } else if (st.state === 'rate_limited') {
@@ -3923,16 +3936,21 @@ function renderUpdateStatus(st) {
     msg = t.btn_checking_updates || 'Checking...';
   } else if (st.message) {
     msg = st.message;
+  } else {
+    msg = t.update_status_idle || 'Check GitHub for the latest FYRNOX version';
   }
 
   if (textEl) {
     textEl.textContent = msg;
-    textEl.className = `update-status-text ${st.state || 'idle'}`;
+    textEl.className = `settings-item-sub update-status-text ${st.state || 'idle'}`;
+  }
+  if (readmeBtn) {
+    readmeBtn.style.display = hasUpdate ? 'inline-flex' : 'none';
   }
 
   if (banner && bannerText) {
     const dismissed = sessionStorage.getItem('fyrnox_dismissed_update') || '';
-    if (st.update_available && st.latest_version && st.release_url && dismissed !== st.latest_version) {
+    if (hasUpdate && dismissed !== st.latest_version) {
       bannerText.textContent = msg;
       banner.style.display = 'flex';
     } else {
@@ -3970,23 +3988,24 @@ async function checkForUpdatesManual() {
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.textContent = t.btn_check_updates || 'Check for Updates';
+      btn.textContent = t.btn_check_updates || 'Check for Update';
     }
   }
 }
 
-async function openUpdateRelease() {
-  if (!latestUpdateStatus || !latestUpdateStatus.release_url) return;
+async function openUpdateReadme() {
+  const target = (latestUpdateStatus && latestUpdateStatus.readme_url) || PROJECT_README_URL;
   try {
     await fetch('/api/update/open', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: latestUpdateStatus.release_url })
+      body: JSON.stringify({ url: target })
     });
   } catch (err) {
-    console.error('Failed to open release page:', err);
+    console.error('Failed to open project README page:', err);
   }
 }
+const openUpdateRelease = openUpdateReadme;
 
 function dismissUpdateBanner() {
   const banner = document.getElementById('update-banner');
@@ -4001,6 +4020,7 @@ window.selectFastestServer = selectFastestServer;
 window.fetchUpdateStatus = fetchUpdateStatus;
 window.checkForUpdatesManual = checkForUpdatesManual;
 window.renderUpdateStatus = renderUpdateStatus;
+window.openUpdateReadme = openUpdateReadme;
 window.openUpdateRelease = openUpdateRelease;
 window.dismissUpdateBanner = dismissUpdateBanner;
 

@@ -214,6 +214,7 @@ func main() {
 		<-sigCh
 		gracefulShutdown("signal")
 	}()
+	watchGracefulShutdownEvent(gracefulShutdown)
 
 	dashboardURL := fmt.Sprintf("http://127.0.0.1:%d", *portFlag)
 	LogInfo("Fyrnox is ready! Hosting UI at %s", dashboardURL)

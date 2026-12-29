@@ -68,7 +68,7 @@
             <span id="update-banner-text">A new version of FYRNOX is available on GitHub.</span>
           </div>
           <div class="update-banner-actions">
-            <button type="button" class="update-banner-btn primary" onclick="openUpdateRelease()" data-i18n="btn_view_release">View Release</button>
+            <button type="button" class="update-banner-btn primary" onclick="openUpdateReadme()" data-i18n="btn_open_readme">Open Project README</button>
             <button type="button" class="update-banner-btn ghost" onclick="dismissUpdateBanner()" aria-label="Dismiss update notification">✕</button>
           </div>
         </div>
@@ -961,6 +961,17 @@
                   </label>
                 </div>
               </div>
+
+              <div class="settings-item-row">
+                <div class="settings-item-desc">
+                  <div class="settings-item-title" data-i18n="set_check_update_title">Software Updates</div>
+                  <div class="settings-item-sub" id="update-status-text" data-i18n="update_status_idle">Check GitHub for the latest FYRNOX version</div>
+                </div>
+                <div class="settings-item-control update-settings-controls">
+                  <button type="button" class="update-banner-btn primary" id="btn-open-readme" style="display: none;" onclick="openUpdateReadme()" data-i18n="btn_open_readme">Open Project README</button>
+                  <button type="button" class="update-check-btn" id="btn-check-updates" onclick="checkForUpdatesManual()" data-i18n="btn_check_updates">Check for Update</button>
+                </div>
+              </div>
             </div>
 
             <!-- Account & License -->
@@ -1005,10 +1016,6 @@
               <div class="about-text-body">
                 <strong id="about-version-label">FYRNOX Desktop</strong><br>
                 <span data-i18n="about_desc">High-performance subscription-free desktop VPN client powered by Fastly MASQUE and Mozilla Guardian.</span><br>
-                <div class="update-check-row">
-                  <button type="button" class="update-check-btn" id="btn-check-updates" onclick="checkForUpdatesManual()" data-i18n="btn_check_updates">Check for Updates</button>
-                  <span class="update-status-text" id="update-status-text"></span>
-                </div>
                 <div class="author-tag">
                   Powered by Yousef Kia &bull; <a href="https://github.com/yousefkiamozafari" target="_blank" rel="noopener noreferrer">github.com/yousefkiamozafari</a>
                 </div>

@@ -7128,6 +7128,14 @@ select:focus-visible,
   flex-wrap: wrap;
 }
 
+.update-settings-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
 .update-check-btn {
   padding: 7px 14px;
   border-radius: var(--radius-xs);

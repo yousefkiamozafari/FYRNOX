@@ -20,6 +20,7 @@ import (
 
 const (
 	githubLatestReleaseURL = "https://api.github.com/repos/yousefkiamozafari/FYRNOX/releases/latest"
+	projectReadmeURL       = "https://github.com/yousefkiamozafari/FYRNOX#readme"
 	defaultUpdateCacheTTL  = 6 * time.Hour
 	defaultUpdateTimeout   = 8 * time.Second
 )
@@ -29,6 +30,7 @@ type UpdateStatus struct {
 	LatestVersion   string    `json:"latest_version,omitempty"`
 	UpdateAvailable bool      `json:"update_available"`
 	ReleaseURL      string    `json:"release_url,omitempty"`
+	ReadmeURL       string    `json:"readme_url,omitempty"`
 	PublishedAt     string    `json:"published_at,omitempty"`
 	State           string    `json:"state"` // "idle" | "checking" | "up_to_date" | "available" | "offline" | "rate_limited" | "error"
 	CheckedAt       time.Time `json:"checked_at,omitempty"`
@@ -149,13 +151,21 @@ func isAllowedReleaseURL(raw string) bool {
 	if err != nil {
 		return false
 	}
-	if u.Scheme != "https" || !strings.EqualFold(u.Host, "github.com") || u.User != nil {
+	if u.Scheme != "https" || !strings.EqualFold(u.Host, "github.com") || u.User != nil || u.RawQuery != "" {
 		return false
 	}
 	if strings.Contains(u.Path, "\\") || strings.Contains(u.Path, "..") {
 		return false
 	}
 	cleaned := path.Clean(u.Path)
+	if cleaned == "/yousefkiamozafari/FYRNOX" {
+		switch strings.ToLower(u.Fragment) {
+		case "", "readme", "english", "persian":
+			return true
+		default:
+			return false
+		}
+	}
 	return strings.HasPrefix(cleaned, "/yousefkiamozafari/FYRNOX/releases/")
 }
 
@@ -220,6 +230,12 @@ func (uc *UpdateChecker) loadCache() {
 	if cached.ReleaseURL != "" && !isAllowedReleaseURL(cached.ReleaseURL) {
 		cached.ReleaseURL = ""
 		cached.UpdateAvailable = false
+	}
+	if cached.ReadmeURL != "" && !isAllowedReleaseURL(cached.ReadmeURL) {
+		cached.ReadmeURL = ""
+	}
+	if cached.UpdateAvailable && cached.ReadmeURL == "" {
+		cached.ReadmeURL = projectReadmeURL
 	}
 	uc.status = cached
 	uc.checked = !cached.CheckedAt.IsZero()
@@ -320,15 +336,18 @@ func (uc *UpdateChecker) Check(force bool) UpdateStatus {
 	avail := cmp > 0
 	state := "up_to_date"
 	msg := fmt.Sprintf("FYRNOX v%s is up to date", curVer)
+	readmeURL := ""
 	if avail {
 		state = "available"
 		msg = fmt.Sprintf("FYRNOX v%s is available on GitHub", latest)
+		readmeURL = projectReadmeURL
 	}
 	return uc.recordSuccess(UpdateStatus{
 		CurrentVersion:  curVer,
 		LatestVersion:   latest,
 		UpdateAvailable: avail,
 		ReleaseURL:      payload.HTMLURL,
+		ReadmeURL:       readmeURL,
 		PublishedAt:     payload.PublishedAt,
 		State:           state,
 		CheckedAt:       time.Now().UTC(),
@@ -360,4 +379,4 @@ func (uc *UpdateChecker) recordFailure(state, msg string) UpdateStatus {
 	return uc.status
 }
 
-var errInvalidReleaseURL = errors.New("release URL must point to github.com/yousefkiamozafari/FYRNOX/releases")
+var errInvalidReleaseURL = errors.New("URL must point to github.com/yousefkiamozafari/FYRNOX README or releases")

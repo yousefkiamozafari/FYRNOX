@@ -1,4 +1,4 @@
-# FYRNOX v1.3.0 — Release Notes
+# FYRNOX v1.3.1 — Release Notes
 
 [English](#english) | [فارسی](#persian)
 
@@ -8,31 +8,27 @@
 
 ## English
 
-**FYRNOX v1.3.0** brings a complete 4-theme dark Liquid Glass UI synchronized with the Three.js 3D Globe, pure-Go Windows System Tray integration across all three Windows architectures, Fastest Server & Favorites workflow, Start with Windows with uninstaller cleanup, a non-blocking GitHub Release Update Checker, a fail-safe dynamic-session WFP Kill Switch (Wintun TUN only), Live Exit IP verification, and local Usage Analytics & Connection Session History. Zero new external Go dependencies; 100% `CGO_ENABLED=0`.
+**FYRNOX v1.3.1** is a focused reliability and UX patch release addressing Issue [#30](https://github.com/yousefkiamozafari/FYRNOX/issues/30). Zero new external Go dependencies; 100% pure-Go `CGO_ENABLED=0` across `windows/amd64`, `windows/arm64`, and `windows/386`.
 
-### What's New in v1.3.0
-- **Theme Engine, Smart 3D Globe & UI Fixes ([#26](https://github.com/yousefkiamozafari/FYRNOX/issues/26)):**
-  - 4 high-contrast dark Liquid Glass themes (`Ember Dark`, `Midnight Obsidian`, `Arctic Glass`, `Emerald Pulse`) with pre-paint bootstrap, backend persistence, legacy `"light"`/`"dark"` → `"ember"` migration, and visual swatch selector.
-  - Real-time 3D Globe sync (Fresnel shader, orbital rings, dot matrix, state-aware arcs, dual concentric exit-node beacon, shortest-angle rotation, `prefers-reduced-motion` support) keeping exact spherical scale (`{1,1,1}`, `aspectDiff === 0`).
-  - Fixed hardcoded `v1.0.4` About text, missing `#titlebar-status-text` element, clamped sparkline bounds, `#floating-mini-hud` field mapping, and Connect power icon theme stroke.
-- **System Tray, Fastest Server, Favorites, Auto-Start & Updater ([#27](https://github.com/yousefkiamozafari/FYRNOX/issues/27)):**
-  - Pure-Go Win32 `WndProc` subclassing (`SetWindowLongPtrW` on `amd64`/`arm64`, `SetWindowLongW` on `386`), opt-in `Minimize to System Tray` (default `false`), `--minimized` startup flag, `Quick Switch` submenu, and unified graceful shutdown on tray exit.
-  - One-click bounded Fastest Server latency sweep, star/pin Favorites sorting to top (without mislabeling slow favorites as `RECOMMENDED`), and `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Fyrnox` auto-start cleaned up by `Uninstall.exe`.
-  - Non-blocking SemVer GitHub Releases update checker (`auto_check_updates` default `true`, 6h cache, strict `net/url`-validated GitHub URLs, dismissible banner; never downloads or runs binaries automatically).
-- **Dynamic WFP Kill Switch, Live Exit IP & Usage History ([#28](https://github.com/yousefkiamozafari/FYRNOX/issues/28)):**
-  - Dynamic-session WFP Kill Switch (`FWPM_SESSION_FLAG_DYNAMIC`, 38 IPv4+IPv6 filters with corrected `FWP_V4_ADDR_MASK = 0x100` / `FWP_V6_ADDR_MASK = 0x101`) strictly scoped to **Wintun TUN mode only** (disabled in System Proxy mode; auto-purged by Windows BFE on crash/termination; no persistent `netsh` fallback).
-  - Non-blocking, cancellable Live Exit IP & geo verification routed strictly through the active tunnel (`—` when disconnected; never displays ISP IP).
-  - Atomic local `usage_history.json` (90-day daily buckets, 50-session ring buffer) with KPI cards, 7-day stacked SVG chart, Recent Sessions table, and Clear History inside Diagnostics.
+### What's New in v1.3.1
+- **Safe In-Place Installer Upgrade ([#30](https://github.com/yousefkiamozafari/FYRNOX/issues/30)):**
+  - Replaced forced `taskkill /F` with a pure-Go Win32 named shutdown event handshake (`Local\FYRNOX_GracefulShutdown`) that triggers full `gracefulShutdown()` (tearing down System Proxy, Wintun TUN, and dynamic WFP Kill Switch even when `minimize_to_tray` is enabled).
+  - Checks exclusive file locks across `Fyrnox.exe`, `Uninstall.exe`, and `wintun.dll` (8s bounded wait) with a safe `Retry / Cancel` fallback prompt for older running versions (exit code `2` in `-silent` mode) — never force-kills and never overwrites partially.
+  - Stages every payload binary to a sibling `.tmp.<pid>` file (`Sync()` + `Close()`) before swapping them into place, while keeping the stable `HKCU\...\Uninstall\Fyrnox` key, user data/settings/tokens/history, and any existing `Start with Windows` (`HKCU\...\Run\Fyrnox`, preserving `--minimized`) intact.
+- **Refined Settings `Check for Update` → Project README Redirect ([#30](https://github.com/yousefkiamozafari/FYRNOX/issues/30)):**
+  - Placed the single **`Check for Update`** button and inline status text directly in **System Tray, Startup & Updates** alongside `Auto-check for Updates`.
+  - When a newer version is available, both Settings and the top notification banner display an explicit **`Open Project README`** button linking directly to `https://github.com/yousefkiamozafari/FYRNOX#readme`.
+  - Hardened `isAllowedReleaseURL()` with strict `net/url.Parse` checks (`https`, exact `github.com`, `User == nil`, `RawQuery == ""`, no `\`/`..`, exact README with `#readme`/`#english`/`#persian` or `/releases/...`) and preserved live update status across EN↔FA language toggles via `textContent`.
 
-### Release Assets (`v1.3.0`)
-- `FYRNOX-v1.3.0-windows-amd64-portable.zip` / `FYRNOX-v1.3.0-windows-amd64-setup.exe` (`0x8664`)
-- `FYRNOX-v1.3.0-windows-arm64-portable.zip` / `FYRNOX-v1.3.0-windows-arm64-setup.exe` (`0xAA64`)
-- `FYRNOX-v1.3.0-windows-386-portable.zip` / `FYRNOX-v1.3.0-windows-386-setup.exe` (`0x014C`)
+### Release Assets (`v1.3.1`)
+- `FYRNOX-v1.3.1-windows-amd64-portable.zip` / `FYRNOX-v1.3.1-windows-amd64-setup.exe` (`0x8664`)
+- `FYRNOX-v1.3.1-windows-arm64-portable.zip` / `FYRNOX-v1.3.1-windows-arm64-setup.exe` (`0xAA64`)
+- `FYRNOX-v1.3.1-windows-386-portable.zip` / `FYRNOX-v1.3.1-windows-386-setup.exe` (`0x014C`)
 - `SHA256SUMS.txt`
 
-> **Notes:**
-> - **ARM64 `.syso` Icon:** `windows/arm64` binaries ship with matched `wintun_arm64.dll` (`0xAA64`) and `WebView2Loader.dll` without an embedded `.syso` icon resource (no ARM64 windres/rsrc compiler available on the release host).
-> - **WFP Verification Scope:** Live kernel-level WFP Kill Switch packet-blocking enforcement requires manual acceptance testing inside an isolated Administrator Windows VM; automated unit tests verify filter definitions, layer-condition rules, dynamic session flags, and rollback via mocks.
+> **Upgrade Note:**
+> - **From `v1.3.0` to `v1.3.1`:** If `v1.3.0` is still running when you launch the `v1.3.1` installer, Setup displays a safe **`Retry / Cancel`** prompt once asking you to exit FYRNOX from the window or System Tray (because `v1.3.0` predates `Local\FYRNOX_GracefulShutdown`). Upgrades from **`v1.3.1+` onward** shut down automatically and cleanly.
+> - **ARM64 `.syso` Icon:** `windows/arm64` binaries ship with matched `wintun_arm64.dll` (`0xAA64`) and embedded `WebView2Loader.dll` without an embedded `.syso` icon resource (no ARM64 windres/rsrc compiler available on the release host).
 
 ---
 
@@ -42,24 +38,20 @@
 
 ## فارسی
 
-نسخه **FYRNOX v1.3.0** شامل موتور تم ۴‌گانه شیشه‌ای (Liquid Glass) هماهنگ با کره سه‌بعدی Three.js، سینی سیستم خالص Go در هر سه معماری ویندوز، سریع‌ترین سرور و علاقه‌مندی‌ها، اجرای خودکار با ویندوز همراه با پاک‌سازی در `Uninstall.exe`، بررسی‌کننده غیرمسدودکننده به‌روزرسانی GitHub، کیل‌سوئیچ پویا مبتنی بر WFP (فقط Wintun TUN)، تایید زنده IP خروجی و آمار مصرف/تاریخچه اتصالات است. بدون هیچ وابستگی خارجی جدید و با پشتیبانی کامل `CGO_ENABLED=0`.
+نسخه **FYRNOX v1.3.1** یک به‌روزرسانی اصلاحی متمرکز روی پایداری ارتقا و تجربه کاربری بررسی به‌روزرسانی (Issue [#30](https://github.com/yousefkiamozafari/FYRNOX/issues/30)) است. بدون هیچ وابستگی خارجی جدید و با پشتیبانی کامل `CGO_ENABLED=0` در هر سه معماری `windows/amd64`، `windows/arm64` و `windows/386`.
 
-### مهم‌ترین تغییرات نسخه v1.3.0
-- **موتور تم ۴‌گانه، کره سه‌بعدی هوشمند و رفع ایرادات UI ([#26](https://github.com/yousefkiamozafari/FYRNOX/issues/26)):**
-  - چهار تم تیره شیشه‌ای (`Ember Dark`، `Midnight Obsidian`، `Arctic Glass`، `Emerald Pulse`) با bootstrap پیش از رندر، ذخیره‌سازی بک‌اند، نگاشت مقادیر قدیمی `"light"`/`"dark"` به `"ember"` و انتخابگر کارتی رنگی.
-  - همگام‌سازی لحظه‌ای کره سه‌بعدی (شیدر Fresnel، حلقه‌ها، نقاط، کمان وضعیت‌محور، ضربان نود خروجی و کوتاه‌ترین زاویه چرخش) با حفظ دقیق `aspectDiff === 0`.
-  - اصلاح نسخه هاردکد `v1.0.4`، اتصال `#titlebar-status-text`، مقیاس‌بندی خودکار sparkline، اصلاح فیلدهای `#floating-mini-hud` و همگام‌سازی رنگ آیکون دکمه Connect با تم فعال.
-- **سینی سیستم، سریع‌ترین سرور، علاقه‌مندی‌ها، Auto-Start و به‌روزرسانی ([#27](https://github.com/yousefkiamozafari/FYRNOX/issues/27)):**
-  - پیاده‌سازی `WndProc` subclassing خالص Go (`SetWindowLongPtrW` برای `amd64`/`arm64` و `SetWindowLongW` برای `386`)، گزینه `Minimize to System Tray` (پیش‌فرض `false`)، فلگ `--minimized`، زیرمنوی `Quick Switch` و خروج ایمن یکپارچه.
-  - انتخاب سریع‌ترین سرور با تست همزمان و محدود تاخیر، پین علاقه‌مندی‌ها (بدون برچسب کاذب `RECOMMENDED`) و مدیریت `HKCU\...\Run\Fyrnox` با پاک‌سازی خودکار توسط `Uninstall.exe`.
-  - بررسی‌کننده غیرمسدودکننده GitHub Releases (پیش‌فرض فعال، کش ۶ ساعته، اعتبارسنجی دقیق URL با `net/url` و بنر قابل بستن؛ بدون دانلود یا اجرای خودکار فایل‌ها).
-- **کیل‌سوئیچ پویا WFP، تایید زنده IP خروجی و تاریخچه مصرف ([#28](https://github.com/yousefkiamozafari/FYRNOX/issues/28)):**
-  - کیل‌سوئیچ پویا (`FWPM_SESSION_FLAG_DYNAMIC` با ۳۸ فیلتر IPv4+IPv6 و اصلاح `FWP_V4_ADDR_MASK = 0x100` و `FWP_V6_ADDR_MASK = 0x101`) محدود به حالت **Wintun TUN** (غیرفعال در System Proxy و پاک‌سازی خودکار توسط هسته ویندوز در کرش).
-  - بررسی زنده و قابل‌لغو IP و موقعیت خروجی فقط از داخل تونل فعال (`—` در قطع اتصال).
-  - ذخیره‌سازی اتمیک `usage_history.json` (۹۰ روز آمار روزانه و ۵۰ نشست اخیر) همراه با کارت‌های KPI، نمودار میله‌ای ۷ روزه SVG، جدول نشست‌های اخیر و دکمه Clear History در Diagnostics.
+### تغییرات نسخه v1.3.1
+- **ارتقای امن درجا در نصاب ([#30](https://github.com/yousefkiamozafari/FYRNOX/issues/30)):**
+  - حذف کامل `taskkill /F` و جایگزینی با رویداد نام‌دار Win32 (`Local\FYRNOX_GracefulShutdown`) که خروج تمیز (`gracefulShutdown` شامل پاک‌سازی پروکسی، Wintun TUN و WFP Kill Switch حتی با فعال بودن `minimize_to_tray`) را اجرا می‌کند.
+  - بررسی قفل انحصاری فایل‌ها تا ۸ ثانیه با پیام امن `Retry / Cancel` برای نسخه‌های قدیمی‌تر (کد خروج `2` در حالت `-silent`) — بدون بستن اجباری یا بازنویسی ناقص.
+  - استیج کردن تمام فایل‌های باینری در فایل موقت (`.tmp.<pid>` + `Sync()`) پیش از جایگزینی، با حفظ کلید ثابت `HKCU\...\Uninstall\Fyrnox`، تمام تنظیمات/توکن‌ها/تاریخچه کاربر و حفظ مسیر `HKCU\...\Run\Fyrnox` (همراه با `--minimized`).
+- **بهبود `Check for Update` در تنظیمات و هدایت به صفحه README ([#30](https://github.com/yousefkiamozafari/FYRNOX/issues/30)):**
+  - انتقال دکمه واحد **بررسی به‌روزرسانی (`Check for Update`)** و وضعیت خطی آن به بخش **System Tray, Startup & Updates** در کنار کلید بررسی خودکار.
+  - نمایش دکمه صریح **ورود به صفحه README پروژه (`Open Project README`)** با لینک مستقیم `https://github.com/yousefkiamozafari/FYRNOX#readme` در تنظیمات و بنر بالای برنامه هنگام انتشار نسخه جدید.
+  - سخت‌سازی `isAllowedReleaseURL()` با `net/url.Parse` و حفظ پیام زنده وضعیت آپدیت هنگام جابه‌جایی زبان EN↔FA.
 
-> **یادداشت‌ها:**
-> - **آیکون `.syso` در ARM64:** باینری‌های `windows/arm64` با `wintun_arm64.dll` و `WebView2Loader.dll` منطبق ساخته شده‌اند ولی به‌دلیل نبود ابزار کامپایل `.syso` برای ARM64 روی سیستم بیلد، بدون آیکون داخلی `.syso` هستند.
-> - **تست WFP واقعی:** تایید مسدودسازی واقعی بسته‌ها در هسته ویندوز باید به‌صورت دستی در ماشین مجازی ایزوله Windows (با دسترسی Administrator) انجام شود.
+### یادداشت مهم ارتقا
+- **ارتقا از `v1.3.0` به `v1.3.1`:** اگر هنگام اجرای نصاب `v1.3.1` نسخه `v1.3.0` در حال اجرا باشد، یک‌بار پیام امن **`Retry / Cancel`** نمایش داده می‌شود تا برنامه را از پنجره یا سینی سیستم ببندید (زیرا `v1.3.0` فاقد رویداد نام‌دار `Local\FYRNOX_GracefulShutdown` است). از نسخه **`v1.3.1+`** به بعد، فرآیند بستن و ارتقا کاملاً خودکار و تمیز انجام می‌شود.
+- **آیکون `.syso` در ARM64:** باینری‌های `windows/arm64` با `wintun_arm64.dll` و `WebView2Loader.dll` منطبق ساخته شده‌اند ولی به‌دلیل نبود ابزار کامپایل `.syso` برای ARM64 روی سیستم بیلد، بدون آیکون داخلی `.syso` هستند.
 
 </div>
