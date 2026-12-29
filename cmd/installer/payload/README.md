@@ -1,9 +1,9 @@
 <div align="center">
 
-![FYRNOX v1.2.0 — Liquid Glass Windows VPN Client](docs/assets/fyrnox-hero.svg)
+![FYRNOX v1.3.0 — Liquid Glass Windows VPN Client](docs/assets/fyrnox-hero.svg)
 
 <p>
-  <a href="https://github.com/yousefkiamozafari/FYRNOX/releases/tag/v1.2.0"><img src="https://img.shields.io/badge/Release-v1.2.0-FF6A00?style=for-the-badge" alt="Release v1.2.0"></a>
+  <a href="https://github.com/yousefkiamozafari/FYRNOX/releases/tag/v1.3.0"><img src="https://img.shields.io/badge/Release-v1.3.0-FF6A00?style=for-the-badge" alt="Release v1.3.0"></a>
   <img src="https://img.shields.io/badge/Platform-Windows%2011%20%7C%2010%20%7C%208.1%20%7C%207-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows Platform">
   <img src="https://img.shields.io/badge/Arch-amd64%20%7C%20arm64%20%7C%20386-83AFCB?style=for-the-badge" alt="Architectures">
   <img src="https://img.shields.io/badge/Go-1.27-00ADD8?style=for-the-badge&logo=go&logoColor=white" alt="Go 1.27">
@@ -28,75 +28,66 @@
 
 ### 1. Executive Overview
 
-**FYRNOX** is a Windows desktop VPN client written in **Go** with a frameless **WebView2** interface and a **Three.js** 3D holographic dot-matrix globe. It authenticates directly with your **Firefox Account** (either via direct API or an isolated embedded WebView2 **Browser Sign-In** fallback), obtains a proxy pass token from Mozilla Guardian, and routes traffic over Fastly's MASQUE edge network (`HTTP/2` and `HTTP/3 QUIC`) with adaptive TLS ClientHello fragmentation.
+**FYRNOX** is a Windows desktop VPN client written in **Go** (`CGO_ENABLED=0`, zero extra native deps) with a frameless **WebView2** interface and a **Three.js** 3D holographic dot-matrix globe. It authenticates with your **Firefox Account** (via direct API or an isolated embedded WebView2 **Browser Sign-In** fallback), obtains a proxy pass token from Mozilla Guardian, and routes traffic over Fastly's MASQUE edge network (`HTTP/2` and `HTTP/3 QUIC`) with adaptive TLS ClientHello fragmentation.
 
 ### 2. Visual Showcase
 
 ![FYRNOX Data Flow and Control Plane Architecture](docs/assets/fyrnox-architecture.svg)
 
-| Dashboard & 3D Holographic Globe | Global Edge Servers |
+| Connected Dashboard & 3D Globe (Ember Dark) | Favorites & Fastest Server |
 | :---: | :---: |
 | ![FYRNOX Dashboard](docs/assets/screen-dashboard.jpg) | ![FYRNOX Servers](docs/assets/screen-servers.jpg) |
-| **Diagnostics & Live Logs** | **Settings & Routing Controls** |
+| **Diagnostics, Usage Chart & Session History** | **4-Theme Engine & Startup Settings** |
 | ![FYRNOX Diagnostics](docs/assets/screen-diagnostics.jpg) | ![FYRNOX Settings](docs/assets/screen-settings.jpg) |
 
-### 3. Core Capabilities
+### 3. Core Capabilities (`v1.3.0`)
 
-- **Liquid Glass Interface (4 SPA Views):** Frameless obsidian dark theme (`#0B0D12` / `#17191D`) with warm amber (`#D9954B` / `#FF6A00`) and steel blue (`#83AFCB`) accents, floating navigation dock, five independent frosted telemetry cards, and full English / Persian (`fa-IR` RTL) localization.
-- **Interactive 3D Holographic Globe:** Built with Three.js using a uniform spherical Fibonacci dot-matrix, offline Natural Earth vector boundaries, dynamic POP markers, great-circle tunnel arcs, and drag rotation with zero idle drift.
-- **Dual Routing Modes:**
+- **4-Theme Liquid Glass Engine & Smart 3D Globe:** Token-driven dark themes (`Ember Dark`, `Midnight Obsidian`, `Arctic Glass`, `Emerald Pulse`) with pre-paint bootstrap, backend persistence, live visual swatch selector, `prefers-reduced-motion` support, and real-time Three.js 3D Globe sync (Fresnel rim shader, orbital rings, 26k Fibonacci dot lattice, state-aware arcs, dual concentric exit-node beacon, shortest-angle rotation, `aspectDiff === 0`).
+- **Pure-Go Windows System Tray & Startup:** Build-tagged Win32 `WndProc` subclassing (`SetWindowLongPtrW` on `amd64`/`arm64`, `SetWindowLongW` on `386`), opt-in **Minimize to System Tray** (default `false`), `--minimized` startup flag, **Quick Switch** submenu (favorites + recents), unified graceful shutdown on tray exit, and **Start with Windows** (`HKCU\...\Run\Fyrnox`) with clean removal by `Uninstall.exe`.
+- **Fastest Server & Favorite Pinning:** One-click bounded concurrent latency sweep (`/api/servers/fastest`), star/pin Favorites sorted to the top of Servers (`/api/servers/favorite`), and `Favorites` filter chip.
+- **Non-Blocking GitHub Release Update Checker:** Cached (6h TTL) SemVer check against `yousefkiamozafari/FYRNOX` (`auto_check_updates` default `true`, manual **Check for Updates** button, strict `net/url`-validated release links, dismissible update banner; never auto-downloads or executes binaries).
+- **Dual Routing Modes & Dynamic WFP Kill Switch:**
   - **System Proxy (Default, Standard User):** Local `SOCKS5` (`127.0.0.1:20808`) and `HTTP CONNECT` (`127.0.0.1:20809`) listeners with WinINet hooks and bypass rules.
-  - **Wintun L3 TUN (Administrator):** Kernel-level virtual adapter powered by `tun2socks/v2` (gVisor userspace netstack) with architecture-matched embedded `wintun.dll`, safe ownership-verified route recovery, and DNS flushing (`DnsFlushResolverCache`).
-- **Firefox Account Browser Sign-In & Direct Auth:**
-  - Direct API sign-in with native Windows **WinHTTP** transport, Firefox **uTLS** fallback, consistent `FirefoxUserAgent()` / `Accept-Encoding: identity`, and OAuth PKCE (`S256`) fallback on HTTP 406.
-  - **Isolated Browser Sign-In Fallback:** Launches an ephemeral `-browser-signin` WebView2 subprocess routed exclusively through a loopback `SignInProxy` (`127.0.0.1:0`, HTTPS `CONNECT :443` allowlist only), completing CAPTCHA, email verification, or TOTP on `accounts.firefox.com` without altering Windows system proxy settings.
-  - Structured error classification (`invalid_credentials`, `challenge_unavailable`, `rate_limited`, `proxy_unavailable`, `network_failure`, `server_unavailable`, `oauth_exchange_failed`) and secret redaction.
-- **Split Tunneling & Routing Rules:** App-level bypass/proxy-only rules, domestic Iran direct routing toggle, Gaming Mode (MTU 1420), Kill Switch manager with atomic rollback, LAN proxy sharing, and global emergency panic hotkey (`Ctrl + Alt + Shift + X`).
-- **Server Selection, Ping & Telemetry:** Real-time single-server latency ping (`GET /api/ping`), parallel batch ping sweep (paused while connected to preserve baseline latency), hot server switching without flashing `disconnected`, live upload/download sparklines, and Monthly VPN Allowance tracking.
-- **Hardened Local Control API:** Binds exclusively to `127.0.0.1` with strict `Host`, `Origin`, and `Sec-Fetch-Site` checks and bounded graceful shutdown.
+  - **Wintun L3 TUN (Administrator):** Kernel-level virtual adapter powered by `tun2socks/v2` (gVisor) with matched `wintun.dll`, ownership-verified route recovery, and DNS flushing.
+  - **Fail-Safe Dynamic Kill Switch (Wintun TUN Only):** Uses strictly `FWPM_SESSION_FLAG_DYNAMIC` (38 IPv4+IPv6 filters with corrected `FWP_V4_ADDR_MASK = 0x100` / `FWP_V6_ADDR_MASK = 0x101`) so Windows BFE auto-purges filters on crash/exit; disabled in System Proxy mode with clear UI notice. *(Live kernel packet-blocking verification remains a manual isolated-VM gate.)*
+- **Live Exit IP Verification & Local Usage History:** Cancellable tunnel-routed exit IP/geo verifier (`exit_ip`, `exit_country`, `exit_city`, `exit_isp`; resets to `—` on disconnect) plus atomic `usage_history.json` storing 90-day daily totals and up to 50 recent connection sessions inside **Diagnostics** with a theme-synced 7-day stacked SVG bar chart and Clear History.
+- **Firefox Account Browser Sign-In & Direct Auth:** Native **WinHTTP** transport, Firefox **uTLS** fallback, OAuth PKCE (`S256`) fallback on HTTP 406, isolated `-browser-signin` WebView2 subprocess with loopback `SignInProxy` (`127.0.0.1:0`, HTTPS `:443` allowlist), typed error classification, and secret redaction.
 
 ### 4. System Architecture
 
 | Layer | Implementation | Responsibility |
 | :--- | :--- | :--- |
-| **Frontend UI** | `cmd/fyrnox/web/` (`index.html`, `style.css`, `app.js`, `globe.js`) | WebView2 frameless UI, Three.js globe, SSE listener, EN/FA i18n |
-| **Desktop Shell** | `cmd/fyrnox/main.go`, `window_windows.go`, `browser_signin_windows.go` | Win32 Acrylic chrome, system tray, isolated `-browser-signin` host |
-| **Core Engine** | `cmd/fyrnox/engine.go`, `api.go`, `killswitch_windows.go`, `route_manager_windows.go` | Connection state machine, hot-reconnect, loopback REST/SSE API |
-| **Auth & Control Plane** | `fxa.go`, `fastly.go`, `browser_signin.go`, `signin_proxy.go`, `auth_errors.go`, `winhttp_transport_windows.go`, `firefoxtls/` | FxA/Guardian auth, dedicated loopback CONNECT sign-in proxy, WinHTTP & uTLS |
+| **Frontend UI** | `cmd/fyrnox/web/` (`index.html`, `style.css`, `app.js`, `globe.js`) | 4-theme WebView2 UI, Three.js globe, usage SVG chart, EN/FA i18n |
+| **Desktop Shell** | `cmd/fyrnox/main.go`, `tray_windows.go`, `tray_subclass_{64,32}.go`, `autostart_*.go`, `window_windows.go` | Win32 Acrylic chrome, pure-Go tray subclass, HKCU auto-start, graceful shutdown |
+| **Core Engine & Privacy** | `cmd/fyrnox/engine.go`, `api.go`, `exit_verifier.go`, `usage_history.go`, `updater.go`, `wfp_*.go`, `tun_windows.go` | Connection state machine, tunnel-routed Exit IP, usage store, updater, dynamic WFP Kill Switch |
+| **Auth & Control Plane** | `fxa.go`, `fastly.go`, `browser_signin.go`, `signin_proxy.go`, `auth_errors.go`, `winhttp_transport_windows.go`, `firefoxtls/` | FxA/Guardian auth, loopback CONNECT sign-in proxy, WinHTTP & uTLS |
 | **Packaging** | `cmd/installer/`, `cmd/uninstaller/`, `scripts/build_dist.ps1`, `VERSION` | Single-source versioned Portable ZIPs & native Go Setup installers |
 
-### 5. Download & Installation (`v1.2.0`)
+### 5. Download & Installation (`v1.3.0`)
 
 Every release ships both **Portable (`.zip`)** and **Installer (`.exe`)** formats for all three Windows CPU architectures, paired with exact architecture-matched `wintun.dll` and `WebView2Loader.dll` dependencies:
 
 | Architecture | Portable Package (No Install) | Installer Package (Desktop + Start Menu) | Matched `wintun.dll` PE |
 | :--- | :--- | :--- | :---: |
-| **Windows x64 (`amd64`)** | [`FYRNOX-v1.2.0-windows-amd64-portable.zip`](https://github.com/yousefkiamozafari/FYRNOX/releases/download/v1.2.0/FYRNOX-v1.2.0-windows-amd64-portable.zip) | [`FYRNOX-v1.2.0-windows-amd64-setup.exe`](https://github.com/yousefkiamozafari/FYRNOX/releases/download/v1.2.0/FYRNOX-v1.2.0-windows-amd64-setup.exe) | `0x8664` |
-| **Windows ARM64 (`arm64`)** | [`FYRNOX-v1.2.0-windows-arm64-portable.zip`](https://github.com/yousefkiamozafari/FYRNOX/releases/download/v1.2.0/FYRNOX-v1.2.0-windows-arm64-portable.zip) | [`FYRNOX-v1.2.0-windows-arm64-setup.exe`](https://github.com/yousefkiamozafari/FYRNOX/releases/download/v1.2.0/FYRNOX-v1.2.0-windows-arm64-setup.exe) | `0xAA64` |
-| **Windows x86 (`386`)** | [`FYRNOX-v1.2.0-windows-386-portable.zip`](https://github.com/yousefkiamozafari/FYRNOX/releases/download/v1.2.0/FYRNOX-v1.2.0-windows-386-portable.zip) | [`FYRNOX-v1.2.0-windows-386-setup.exe`](https://github.com/yousefkiamozafari/FYRNOX/releases/download/v1.2.0/FYRNOX-v1.2.0-windows-386-setup.exe) | `0x014C` |
+| **Windows x64 (`amd64`)** | [`FYRNOX-v1.3.0-windows-amd64-portable.zip`](https://github.com/yousefkiamozafari/FYRNOX/releases/download/v1.3.0/FYRNOX-v1.3.0-windows-amd64-portable.zip) | [`FYRNOX-v1.3.0-windows-amd64-setup.exe`](https://github.com/yousefkiamozafari/FYRNOX/releases/download/v1.3.0/FYRNOX-v1.3.0-windows-amd64-setup.exe) | `0x8664` |
+| **Windows ARM64 (`arm64`)** | [`FYRNOX-v1.3.0-windows-arm64-portable.zip`](https://github.com/yousefkiamozafari/FYRNOX/releases/download/v1.3.0/FYRNOX-v1.3.0-windows-arm64-portable.zip) | [`FYRNOX-v1.3.0-windows-arm64-setup.exe`](https://github.com/yousefkiamozafari/FYRNOX/releases/download/v1.3.0/FYRNOX-v1.3.0-windows-arm64-setup.exe) | `0xAA64` |
+| **Windows x86 (`386`)** | [`FYRNOX-v1.3.0-windows-386-portable.zip`](https://github.com/yousefkiamozafari/FYRNOX/releases/download/v1.3.0/FYRNOX-v1.3.0-windows-386-portable.zip) | [`FYRNOX-v1.3.0-windows-386-setup.exe`](https://github.com/yousefkiamozafari/FYRNOX/releases/download/v1.3.0/FYRNOX-v1.3.0-windows-386-setup.exe) | `0x014C` |
 
-- **Checksums:** Download [`SHA256SUMS.txt`](https://github.com/yousefkiamozafari/FYRNOX/releases/download/v1.2.0/SHA256SUMS.txt) from the release page.
+- **Checksums:** Download [`SHA256SUMS.txt`](https://github.com/yousefkiamozafari/FYRNOX/releases/download/v1.3.0/SHA256SUMS.txt) from the release page.
 - **Installer vs. Portable:**
-  - **Installer (`setup.exe`):** Extracts to `%LOCALAPPDATA%\Programs\Fyrnox`, creates Desktop & Start Menu shortcuts, checks for WebView2 Runtime, and registers `Uninstall.exe` in Windows Installed Apps (per-user install, no admin required).
-  - **Portable (`portable.zip`):** Unzip anywhere and run `Fyrnox.exe` directly without modifying shortcuts or Add/Remove Programs entries.
-- **ARM64 Note:** `windows/arm64` binaries are compiled cleanly with matched `wintun_arm64.dll` (`0xAA64`) and `WebView2Loader.dll`; no `.syso` icon resource is embedded on ARM64 in this build because no ARM64 windres/rsrc compiler was installed on the release host.
-- **Prerequisite:** **Microsoft Edge WebView2 Runtime** (pre-installed on Windows 11 and modern Windows 10; if missing, FYRNOX displays a notice and opens the local UI in your default browser).
+  - **Installer (`setup.exe`):** Installs to `%LOCALAPPDATA%\Programs\Fyrnox`, creates Desktop & Start Menu shortcuts, checks WebView2 Runtime, and registers `Uninstall.exe` (which also cleans up `HKCU\...\Run\Fyrnox` and FYRNOX-owned WinINet proxy settings).
+  - **Portable (`portable.zip`):** Unzip anywhere and run `Fyrnox.exe` directly.
+- **ARM64 Note:** `windows/arm64` binaries ship with matched `wintun_arm64.dll` (`0xAA64`) and `WebView2Loader.dll`; no `.syso` icon resource is embedded on ARM64 because no ARM64 windres/rsrc compiler was installed on the release host.
+- **Prerequisite:** **Microsoft Edge WebView2 Runtime** (pre-installed on Windows 11 and modern Windows 10).
 
 #### Verify SHA-256 Checksum (PowerShell)
 
 ```powershell
-Get-FileHash .\FYRNOX-v1.2.0-windows-amd64-setup.exe -Algorithm SHA256
+Get-FileHash .\FYRNOX-v1.3.0-windows-amd64-setup.exe -Algorithm SHA256
 # Compare output with the matching line in SHA256SUMS.txt
 ```
 
-### 6. Usage Guide & Permissions
-
-- **Standard User (Recommended for browsing):** Launch `Fyrnox.exe` normally. **System Proxy** mode works without elevation.
-- **Administrator (Required for Wintun TUN):** Switch to **Wintun TUN** mode (or run as Administrator) to capture system-wide TCP/UDP traffic via the virtual L3 adapter. If launched without elevation, FYRNOX automatically falls back to System Proxy mode.
-- **Signing In:** Open the Sign In modal. Use direct email/password sign-in, or click **Sign in with Browser** whenever Mozilla/Fastly presents a CAPTCHA, HTTP 406 challenge, or 2FA verification flow.
-- **Uninstalling:** Run `Uninstall.exe` (or remove via Windows Settings → Apps). WinINet proxy settings are only cleared if they still point to FYRNOX's local proxy (`127.0.0.1:20808/20809`).
-
-### 7. Building from Source
+### 6. Building from Source
 
 Prerequisites: **Go 1.27+** on Windows (`CGO_ENABLED=0` works out of the box).
 
@@ -104,7 +95,6 @@ Prerequisites: **Go 1.27+** on Windows (`CGO_ENABLED=0` works out of the box).
 git clone https://github.com/yousefkiamozafari/FYRNOX.git
 cd FYRNOX
 
-# Run static checks and tests
 go vet ./...
 go test -count=1 ./...
 
@@ -112,11 +102,11 @@ go test -count=1 ./...
 .\scripts\build_dist.ps1
 ```
 
-### 8. Security, Privacy & License
+### 7. Security, Privacy & License
 
-- **No telemetry SDKs or developer backend servers:** All credentials are stored locally at `%USERPROFILE%\.firefox-vpn-tokens.json` with restricted permissions. See [PRIVACY.md](PRIVACY.md).
-- **WFP IPv6 Status:** Dynamic 3-layer WFP IPv6 leak-prevention code is included (`cmd/fyrnox/wfp_windows.go`) and unit-tested with mocks; native Windows BFE packet-capture validation in an isolated VM remains tracked separately before claiming production-verified IPv6 kill-switch guarantees.
-- **Security disclosures:** See [SECURITY.md](SECURITY.md).
+- **Local-only data:** Credentials live in `%USERPROFILE%\.firefox-vpn-tokens.json`; usage history lives in `%APPDATA%\Fyrnox\usage_history.json`. No telemetry SDKs or developer backend servers ([PRIVACY.md](PRIVACY.md)).
+- **WFP Kill Switch Scope:** Dynamic-session WFP filtering (`FWPM_SESSION_FLAG_DYNAMIC`) is unit-tested with mocks; live kernel packet-blocking validation requires an isolated Administrator Windows VM.
+- **Security disclosures:** [SECURITY.md](SECURITY.md).
 - **License:** Distributed under the [MIT License](LICENSE). Copyright © 2026 Yousef Kia.
 
 ---
@@ -129,55 +119,41 @@ go test -count=1 ./...
 
 ### ۱. معرفی FYRNOX و هدف فنی پروژه
 
-**فایرناکس (FYRNOX)** یک کلاینت دسکتاپ متن‌باز برای ویندوز است که با هسته **Go**، رابط کاربری بدون فریم مبتنی بر **WebView2** و کره زمین هولوگرافیک سه‌بعدی **Three.js** ساخته شده است. این برنامه از طریق **حساب فایرفاکس (Firefox Account)** — هم به‌صورت مستقیم و هم از طریق پنجره ایزوله **ورود با مرورگر (Browser Sign-In)** — احراز هویت می‌کند، مجوز موقت پروکسی را از سرویس **Mozilla Guardian** می‌گیرد و ترافیک را از بستر **Fastly MASQUE** (`HTTP/2` و `HTTP/3 QUIC`) با فرگمنتیشن تطبیقی TLS عبور می‌دهد.
+**فایرناکس (FYRNOX)** یک کلاینت دسکتاپ متن‌باز برای ویندوز است که با هسته **Go** (`CGO_ENABLED=0`)، رابط کاربری بدون فریم **WebView2** و کره زمین هولوگرافیک سه‌بعدی **Three.js** ساخته شده است. این برنامه از طریق **حساب فایرفاکس** (مستقیم یا از طریق پنجره ایزوله **Browser Sign-In**) احراز هویت می‌کند و ترافیک را از بستر **Fastly MASQUE** (`HTTP/2` و `HTTP/3 QUIC`) با فرگمنتیشن تطبیقی TLS عبور می‌دهد.
 
-### ۲. قابلیت‌ها و امکانات کلیدی
+### ۲. قابلیت‌ها و امکانات کلیدی (`v1.3.0`)
 
-- **رابط کاربری Liquid Glass در ۴ بخش مجزا:** تم تیره آبسیدین (`#0B0D12` / `#17191D`) با رنگ‌های تاکیدی کهربایی (`#D9954B` / `#FF6A00`) و آبی فولادی (`#83AFCB`)، داک شناور ناوبری، پنج کارت مستقل تله‌متری با نمودار لحظه‌ای و پشتیبانی کامل از زبان انگلیسی و فارسی راست‌به‌چپ (`fa-IR`).
-- **کره هولوگرافیک سه‌بعدی (Three.js):** نمایش کره‌ای کاملاً متقارن با ماتریس نقطه‌ای فیبوناچی، مرزهای وکتوری آفلاین قاره‌ها و کشورها، قوس اتصال روی سطح کره و چرخش آزاد با ماوس بدون لرزش یا چرخش ناخواسته در حالت سکون.
-- **دو حالت هدایت ترافیک:**
-  - **System Proxy (پیش‌فرض، کاربر عادی):** راه‌اندازی شنونده‌های محلی `SOCKS5` (`127.0.0.1:20808`) و `HTTP CONNECT` (`127.0.0.1:20809`) با اتصال امن به WinINet و قوانین دور زدن شبکه داخلی.
-  - **Wintun L3 TUN (نیازمند دسترسی Administrator):** کارت شبکه مجازی سطح هسته مبتنی بر `tun2socks/v2` (پشته gVisor) همراه با درایور `wintun.dll` منطبق با معماری پردازنده، پاک‌سازی کش DNS و بازیابی ایمن روت‌های متعلق به FYRNOX.
-- **ورود با مرورگر (Browser Sign-In) و استحکام احراز هویت:**
-  - مسیر مستقیم API با ترنسپورت بومی **WinHTTP**، فالبک **uTLS**، هدرهای هماهنگ فایرفاکس و مسیر جایگزین OAuth PKCE (`S256`) هنگام خطای `HTTP 406`.
-  - در صورت مواجهه با CAPTCHA یا محدودیت ضدربات Fastly، گزینه **Sign in with Browser** یک پردازه مستقل WebView2 را با پروفایل موقت و یک پروکسی محلی بسیار محدود (`SignInProxy` روی `127.0.0.1:0` صرفاً برای دامنه‌های مجاز موزیلا/فایرفاکس و ورود گوگل/اپل روی پورت `443`) اجرا می‌کند، بدون آنکه تنظیمات پروکسی سیستم ویندوز را تغییر دهد.
-  - دسته‌بندی دقیق خطاها (`invalid_credentials`، `challenge_unavailable`، `rate_limited`، `proxy_unavailable`، `network_failure` و...) و حذف خودکار توکن‌ها و رمزها از لاگ‌ها.
-- **تونلینگ تفکیکی و قوانین مسیریابی:** تعریف برنامه‌های مستثنی یا اختصاصی در بخش تنظیمات، عبور مستقیم ترافیک داخلی ایران، حالت گیمینگ (`MTU 1420`)، Kill Switch با بازگشت خودکار در خطا، اشتراک‌گذاری پروکسی روی شبکه محلی (LAN) و کلید اضطراری پنهان‌سازی (`Ctrl + Alt + Shift + X`).
-- **پینگ لحظه‌ای و مانیتورینگ سهمیه:** اندازه‌گیری پینگ تکی سرور فعال (`GET /api/ping`)، پینگ دسته‌ای هم‌زمان سرورها (متوقف هنگام اتصال فعال برای جلوگیری از تحریف تاخیر پایه)، جابه‌جایی سریع سرور بدون نمایش کاذب وضعیت `disconnected` و نمایش دقیق سهمیه ماهانه VPN.
+- **موتور تم ۴‌گانه Liquid Glass و کره سه‌بعدی هوشمند:** چهار تم تیره (`Ember Dark`، `Midnight Obsidian`، `Arctic Glass`، `Emerald Pulse`) با bootstrap پیش از رندر، ذخیره‌سازی در بک‌اند، انتخابگر کارتی رنگی، پشتیبانی `prefers-reduced-motion` و همگام‌سازی زنده کره سه‌بعدی Three.js با حفظ دقیق `aspectDiff === 0`.
+- **سینی سیستم خالص Go و اجرای خودکار با ویندوز:** پیاده‌سازی `WndProc` subclassing در هر سه معماری (`amd64`/`arm64`/`386`)، گزینه `Minimize to System Tray` (پیش‌فرض `false`)، فلگ `--minimized`، زیرمنوی `Quick Switch`، خروج ایمن یکپارچه و مدیریت `HKCU\...\Run\Fyrnox` با پاک‌سازی توسط `Uninstall.exe`.
+- **سریع‌ترین سرور و علاقه‌مندی‌ها:** انتخاب سریع‌ترین سرور با پیمایش محدود و همزمان تاخیر (`/api/servers/fastest`) و پین علاقه‌مندی‌ها با فیلتر اختصاصی.
+- **بررسی‌کننده غیرمسدودکننده به‌روزرسانی GitHub:** مقایسه دقیق SemVer با کش ۶ ساعته (`auto_check_updates` پیش‌فرض فعال)، اعتبارسنجی امن URL با `net/url` و بنر قابل بستن (بدون دانلود یا اجرای خودکار فایل‌ها).
+- **دو حالت هدایت ترافیک و کیل‌سوئیچ پویا WFP:**
+  - **System Proxy (پیش‌فرض، کاربر عادی):** شنونده‌های محلی `SOCKS5` (`20808`) و `HTTP CONNECT` (`20809`).
+  - **Wintun L3 TUN (نیازمند Administrator):** آداپتور مجازی هسته مبتنی بر `tun2socks/v2` با درایور منطبق `wintun.dll`.
+  - **کیل‌سوئیچ پویا (مخصوص Wintun TUN):** نشست پویا (`FWPM_SESSION_FLAG_DYNAMIC` با ۳۸ فیلتر IPv4+IPv6 و پاک‌سازی خودکار در کرش)؛ در حالت System Proxy غیرفعال است.
+- **تایید زنده IP خروجی و تاریخچه مصرف محلی:** بررسی قابل‌لغو IP و موقعیت خروجی فقط از داخل تونل (`—` در قطع اتصال) و ذخیره اتمیک `usage_history.json` (۹۰ روز آمار روزانه و ۵۰ نشست اخیر) همراه با نمودار میله‌ای ۷ روزه SVG و جدول نشست‌های اخیر در بخش **Diagnostics**.
 
-### ۳. راهنمای دانلود و نصب (`v1.2.0`)
-
-تمامی بسته‌ها برای هر سه معماری ویندوز در دو قالب **نسخه نصبی (`setup.exe`)** و **نسخه قابل حمل (`portable.zip`)** همراه با فایل‌های دقیقاً منطبق `wintun.dll` و `WebView2Loader.dll` منتشر شده‌اند:
+### ۳. راهنمای دانلود و نصب (`v1.3.0`)
 
 | معماری سیستم | نسخه قابل حمل (Portable) | نسخه نصبی (Installer) | کد PE درایور `wintun.dll` |
 | :--- | :--- | :--- | :---: |
-| **ویندوز ۶۴ بیتی (`amd64`)** | [دانلود Portable x64](https://github.com/yousefkiamozafari/FYRNOX/releases/download/v1.2.0/FYRNOX-v1.2.0-windows-amd64-portable.zip) | [دانلود Setup x64](https://github.com/yousefkiamozafari/FYRNOX/releases/download/v1.2.0/FYRNOX-v1.2.0-windows-amd64-setup.exe) | `0x8664` |
-| **ویندوز ARM64 (`arm64`)** | [دانلود Portable ARM64](https://github.com/yousefkiamozafari/FYRNOX/releases/download/v1.2.0/FYRNOX-v1.2.0-windows-arm64-portable.zip) | [دانلود Setup ARM64](https://github.com/yousefkiamozafari/FYRNOX/releases/download/v1.2.0/FYRNOX-v1.2.0-windows-arm64-setup.exe) | `0xAA64` |
-| **ویندوز ۳۲ بیتی (`386`)** | [دانلود Portable x86](https://github.com/yousefkiamozafari/FYRNOX/releases/download/v1.2.0/FYRNOX-v1.2.0-windows-386-portable.zip) | [دانلود Setup x86](https://github.com/yousefkiamozafari/FYRNOX/releases/download/v1.2.0/FYRNOX-v1.2.0-windows-386-setup.exe) | `0x014C` |
+| **ویندوز ۶۴ بیتی (`amd64`)** | [دانلود Portable x64](https://github.com/yousefkiamozafari/FYRNOX/releases/download/v1.3.0/FYRNOX-v1.3.0-windows-amd64-portable.zip) | [دانلود Setup x64](https://github.com/yousefkiamozafari/FYRNOX/releases/download/v1.3.0/FYRNOX-v1.3.0-windows-amd64-setup.exe) | `0x8664` |
+| **ویندوز ARM64 (`arm64`)** | [دانلود Portable ARM64](https://github.com/yousefkiamozafari/FYRNOX/releases/download/v1.3.0/FYRNOX-v1.3.0-windows-arm64-portable.zip) | [دانلود Setup ARM64](https://github.com/yousefkiamozafari/FYRNOX/releases/download/v1.3.0/FYRNOX-v1.3.0-windows-arm64-setup.exe) | `0xAA64` |
+| **ویندوز ۳۲ بیتی (`386`)** | [دانلود Portable x86](https://github.com/yousefkiamozafari/FYRNOX/releases/download/v1.3.0/FYRNOX-v1.3.0-windows-386-portable.zip) | [دانلود Setup x86](https://github.com/yousefkiamozafari/FYRNOX/releases/download/v1.3.0/FYRNOX-v1.3.0-windows-386-setup.exe) | `0x014C` |
 
-- **فایل چک‌سام‌ها:** [`SHA256SUMS.txt`](https://github.com/yousefkiamozafari/FYRNOX/releases/download/v1.2.0/SHA256SUMS.txt)
-- **تفاوت نسخه نصبی و Portable:**
-  - **نسخه نصبی (`setup.exe`):** برنامه را در `%LOCALAPPDATA%\Programs\Fyrnox` نصب می‌کند، میان‌بر دسکتاپ و منوی استارت می‌سازد، وجود **WebView2 Runtime** را بررسی می‌کند و `Uninstall.exe` را در لیست برنامه‌های ویندوز ثبت می‌کند (بدون نیاز به دسترسی ادمین).
-  - **نسخه قابل حمل (`portable.zip`):** کافی است فایل را استخراج کرده و `Fyrnox.exe` را اجرا کنید.
-- **یادداشت معماری ARM64:** باینری‌های `arm64` با `wintun_arm64.dll` و `WebView2Loader.dll` منطبق ساخته شده‌اند؛ در این نسخه به‌دلیل نبود ابزار کامپایل `.syso` برای ARM64 روی سیستم بیلد، منبع آیکون داخلی فایل اجرایی ARM64 تعبیه نشده است.
-- **پیش‌نیاز:** نصب بودن **Microsoft Edge WebView2 Runtime** (به‌صورت پیش‌فرض در ویندوز ۱۱ و ویندوز ۱۰ به‌روز موجود است).
-
-#### بررسی صحت فایل با SHA-256
+- **فایل چک‌سام‌ها:** [`SHA256SUMS.txt`](https://github.com/yousefkiamozafari/FYRNOX/releases/download/v1.3.0/SHA256SUMS.txt)
+- **یادداشت معماری ARM64:** باینری‌های `arm64` با `wintun_arm64.dll` و `WebView2Loader.dll` منطبق ساخته شده‌اند ولی به‌دلیل نبود ابزار کامپایل `.syso` روی سیستم بیلد، بدون آیکون داخلی `.syso` هستند.
+- **بررسی صحت فایل (PowerShell):**
 
 <div dir="ltr" align="left">
 
 ```powershell
-Get-FileHash .\FYRNOX-v1.2.0-windows-amd64-setup.exe -Algorithm SHA256
+Get-FileHash .\FYRNOX-v1.3.0-windows-amd64-setup.exe -Algorithm SHA256
 ```
 
 </div>
 
-### ۴. راهنمای اجرا، دسترسی ادمین و ساخت از سورس
-
-- **کاربر عادی:** اجرای عادی `Fyrnox.exe` برای حالت **System Proxy** و مرورگرها کافی است.
-- **دسترسی ادمین:** برای فعال‌سازی حالت **Wintun TUN** (مسیریابی کل ترافیک TCP/UDP سیستم)، برنامه را با **Run as Administrator** اجرا کنید؛ در غیر این صورت FYRNOX به‌صورت خودکار به حالت System Proxy بازمی‌گردد.
-- **حذف برنامه:** برنامه `Uninstall.exe` تنها در صورتی تنظیمات پروکسی ویندوز را ریست می‌کند که پروکسی همچنان به پورت‌های محلی FYRNOX (`20808/20809`) اشاره داشته باشد.
-- **کامپایل از سورس‌کد (نیاز به Go 1.27+ روی ویندوز):**
+### ۴. ساخت از سورس و لایسنس
 
 <div dir="ltr" align="left">
 
@@ -191,10 +167,8 @@ go test -count=1 ./...
 
 </div>
 
-### ۵. حریم خصوصی، امنیت و لایسنس
-
-- هیچ SDK ردیابی یا سرور واسط توسعه‌دهنده در برنامه وجود ندارد؛ اطلاعات نشست فقط روی سیستم شما در `%USERPROFILE%\.firefox-vpn-tokens.json` ذخیره می‌شود ([PRIVACY.md](PRIVACY.md)).
-- زیرسیستم سه‌لایه WFP برای جلوگیری از نشت IPv6 در کد موجود و با تست‌های ماک بررسی شده است؛ تأیید نهایی آن روی ماشین مجازی ایزوله ویندوز به‌صورت جداگانه پیگیری می‌شود.
+- اطلاعات نشست فقط به‌صورت محلی در سیستم شما ذخیره می‌شود ([PRIVACY.md](PRIVACY.md)).
+- تست واقعی مسدودسازی بسته‌ها در WFP منحصراً باید در ماشین مجازی ایزوله Windows (Admin) انجام شود.
 - منتشرشده تحت مجوز متن‌باز **[MIT License](LICENSE)** — توسعه‌دهنده: [یوسف کیا](https://github.com/yousefkiamozafari).
 
 </div>

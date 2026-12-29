@@ -66,7 +66,8 @@ type killSwitchRuleSpec struct {
 	args []string
 }
 
-// Arm arms the KillSwitch firewall filter, blocking non-VPN traffic while permitting LAN and VPN server IP.
+// Arm is deprecated in v1.3.0: FYRNOX uses dynamic-session WFP Kill Switch (FWPM_SESSION_FLAG_DYNAMIC)
+// exclusively so crashes never leave persistent netsh rules behind. Retained for legacy unit tests only.
 func (k *KillSwitchManager) Arm(serverIP string) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()

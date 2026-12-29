@@ -116,7 +116,14 @@ func (s *ApiServer) buildHandler() (http.Handler, error) {
 	// REST API Endpoints
 	mux.HandleFunc("/api/status", s.handleStatus)
 	mux.HandleFunc("/api/servers", s.handleServers)
+	mux.HandleFunc("/api/servers/favorite", s.handleServerFavorite)
+	mux.HandleFunc("/api/servers/fastest", s.handleServerFastest)
 	mux.HandleFunc("/api/select-server", s.handleSelectServer)
+	mux.HandleFunc("/api/update/status", s.handleUpdateStatus)
+	mux.HandleFunc("/api/update/check", s.handleUpdateCheck)
+	mux.HandleFunc("/api/update/open", s.handleUpdateOpen)
+	mux.HandleFunc("/api/history", s.handleUsageHistory)
+	mux.HandleFunc("/api/history/clear", s.handleUsageHistoryClear)
 	mux.HandleFunc("/api/connect", s.handleConnect)
 	mux.HandleFunc("/api/disconnect", s.handleDisconnect)
 	mux.HandleFunc("/api/login", s.handleLogin)
@@ -223,6 +230,103 @@ func (s *ApiServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 
 func (s *ApiServer) handleServers(w http.ResponseWriter, r *http.Request) {
 	s.jsonResponse(w, s.engine.GetServers())
+}
+
+func (s *ApiServer) handleServerFavorite(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var req struct {
+		Hostname string `json:"hostname"`
+		Favorite bool   `json:"favorite"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		s.jsonResponse(w, map[string]any{"ok": false, "error": "Invalid JSON payload"})
+		return
+	}
+	favs, err := s.engine.ToggleFavorite(req.Hostname, req.Favorite)
+	if err != nil {
+		s.jsonResponse(w, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	s.jsonResponse(w, map[string]any{"ok": true, "favorite_servers": favs, "status": s.engine.GetStatus()})
+}
+
+func (s *ApiServer) handleServerFastest(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	best, err := s.engine.SelectFastestServer()
+	if err != nil {
+		s.jsonResponse(w, map[string]any{"ok": false, "error": err.Error(), "servers": s.engine.GetServers()})
+		return
+	}
+	s.jsonResponse(w, map[string]any{
+		"ok":      true,
+		"server":  best,
+		"ping_ms": best.PingMs,
+		"servers": s.engine.GetServers(),
+		"status":  s.engine.GetStatus(),
+	})
+}
+
+func (s *ApiServer) handleUpdateStatus(w http.ResponseWriter, r *http.Request) {
+	s.jsonResponse(w, globalUpdateChecker.Status())
+}
+
+func (s *ApiServer) handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	s.jsonResponse(w, globalUpdateChecker.Check(true))
+}
+
+func (s *ApiServer) handleUpdateOpen(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var req struct {
+		URL string `json:"url"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		s.jsonResponse(w, map[string]any{"ok": false, "error": "Invalid JSON payload"})
+		return
+	}
+	target := strings.TrimSpace(req.URL)
+	if !isAllowedReleaseURL(target) {
+		http.Error(w, errInvalidReleaseURL.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := openExternalURL(target); err != nil {
+		s.jsonResponse(w, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	s.jsonResponse(w, map[string]any{"ok": true})
+}
+
+func (s *ApiServer) handleUsageHistory(w http.ResponseWriter, r *http.Request) {
+	if s.engine.usageHistory == nil {
+		s.jsonResponse(w, UsageHistorySummary{})
+		return
+	}
+	s.jsonResponse(w, s.engine.usageHistory.Summary())
+}
+
+func (s *ApiServer) handleUsageHistoryClear(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if s.engine.usageHistory != nil {
+		s.engine.usageHistory.ClearSessions()
+		s.jsonResponse(w, map[string]any{"ok": true, "history": s.engine.usageHistory.Summary()})
+		return
+	}
+	s.jsonResponse(w, map[string]any{"ok": true, "history": UsageHistorySummary{}})
 }
 
 func (s *ApiServer) handleSelectServer(w http.ResponseWriter, r *http.Request) {

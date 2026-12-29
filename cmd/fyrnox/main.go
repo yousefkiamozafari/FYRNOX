@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 	"unsafe"
@@ -110,6 +111,7 @@ func main() {
 	serverFlag := flag.String("server", "", "Server hostname to auto-select")
 	modeFlag := flag.String("mode", "", "Mode to activate (tun or proxy)")
 	restoreFlag := flag.Bool("restore", false, "Restore window from stealth panic mode")
+	minimizedFlag := flag.Bool("minimized", false, "Start minimized in the Windows system tray")
 	browserSignInFlag := flag.Bool("browser-signin", false, "Internal flag to host isolated WebView2 sign-in window")
 	signInStateFlag := flag.String("signin-state", "", "One-time browser sign-in state")
 	signInURLFlag := flag.String("signin-url", "", "Browser sign-in target URL")
@@ -171,42 +173,56 @@ func main() {
 	// Initialize global emergency panic hotkey (Ctrl + Alt + Shift + X)
 	InitPanicHotKey(engine)
 
+	// Refresh HKCU Run path silently if Start with Windows is already enabled
+	startupSettings := engine.GetSettings()
+	SyncAutoStartCommand(startupSettings.StartWithWindows, startupSettings.MinimizeToTray)
+
+	// Non-blocking background update check when enabled
+	if startupSettings.autoCheckUpdatesEnabled() {
+		go func() {
+			time.Sleep(8 * time.Second)
+			_ = globalUpdateChecker.Check(false)
+		}()
+	}
+
 	// Trap termination signals to cleanly restore system proxy and routes
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
 
+	var shutdownOnce sync.Once
+	gracefulShutdown := func(reason string) {
+		shutdownOnce.Do(func() {
+			LogInfo("Shutting down Fyrnox (%s)...", reason)
+			if globalTray != nil {
+				globalTray.forceExit = true
+				globalTray.Unsubclass()
+				globalTray.Remove()
+			}
+			shCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			_ = apiServer.Shutdown(shCtx)
+			cancel()
+			engine.CloseSignInProxy()
+			_ = globalKillSwitch.Disarm()
+			_ = engine.Disconnect()
+			_ = RestoreSystemProxy()
+			LogInfo("Cleanup complete. Goodbye!")
+			os.Exit(0)
+		})
+	}
+
 	go func() {
 		<-sigCh
-		LogInfo("Shutting down Fyrnox...")
-		shCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		_ = apiServer.Shutdown(shCtx)
-		cancel()
-		engine.CloseSignInProxy()
-		_ = globalKillSwitch.Disarm()
-		_ = engine.Disconnect()
-		_ = RestoreSystemProxy()
-		LogInfo("Cleanup complete. Goodbye!")
-		os.Exit(0)
+		gracefulShutdown("signal")
 	}()
 
 	dashboardURL := fmt.Sprintf("http://127.0.0.1:%d", *portFlag)
 	LogInfo("Fyrnox is ready! Hosting UI at %s", dashboardURL)
 
 	if !*headlessFlag && !*cliFlag {
-		launchAppWindow(dashboardURL, engine)
-		LogInfo("Native desktop window closed; cleaning up proxy and exiting...")
-		if globalTray != nil {
-			globalTray.Remove()
-		}
-		shCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		_ = apiServer.Shutdown(shCtx)
-		cancel()
-		engine.CloseSignInProxy()
-		_ = globalKillSwitch.Disarm()
-		_ = engine.Disconnect()
-		_ = RestoreSystemProxy()
-		LogInfo("Shutdown complete.")
-		os.Exit(0)
+		launchAppWindow(dashboardURL, engine, *minimizedFlag, func() {
+			gracefulShutdown("tray exit")
+		})
+		gracefulShutdown("window closed")
 	} else {
 		// Keep running in headless or cli mode
 		select {}
@@ -214,7 +230,7 @@ func main() {
 }
 
 // launchAppWindow hosts a native desktop window via embedded WebView2
-func launchAppWindow(targetURL string, engine *VpnEngine) {
+func launchAppWindow(targetURL string, engine *VpnEngine, startMinimized bool, onExit func()) {
 	LogInfo("Initializing native embedded desktop window via WebView2...")
 
 	userDataDir := filepath.Join(os.Getenv("LOCALAPPDATA"), "Fyrnox", "WebView2")
@@ -264,7 +280,7 @@ func launchAppWindow(targetURL string, engine *VpnEngine) {
 			enableDesktopAcrylic(hwnd)
 			applyFramelessStyle(hwnd)
 			bindWindowIcon(hwnd)
-			InitSystemTray(hwnd, engine)
+			InitSystemTray(hwnd, engine, onExit)
 		}
 		enableWebView2Transparency(w)
 
@@ -287,7 +303,12 @@ func launchAppWindow(targetURL string, engine *VpnEngine) {
 			applyFramelessStyle(hwnd)
 		}
 		w.Navigate(targetURL)
-		LogInfo("Native frameless Liquid Glass window initialized.")
+		if startMinimized && globalTray != nil && globalTray.installed {
+			HideMainWindow(hwnd)
+			LogInfo("Native frameless window started minimized to system tray.")
+		} else {
+			LogInfo("Native frameless Liquid Glass window initialized.")
+		}
 		w.Run()
 		LogInfo("Native desktop window closed by user.")
 		return

@@ -52,6 +52,31 @@ var (
 		Data3: 0x4a9f,
 		Data4: [8]byte{0xab, 0x2b, 0xe8, 0x2e, 0xd3, 0x06, 0xf7, 0xe4},
 	}
+
+	// Authoritative Microsoft Windows SDK IPv4 Filtering Layer GUIDs (fwpmu.h / fwpmk.h)
+	// FWPM_LAYER_ALE_AUTH_CONNECT_V4: {c38d57d1-05a7-4c33-904f-7fbceee60e82}
+	LayerALEAuthConnectV4 = windows.GUID{
+		Data1: 0xc38d57d1,
+		Data2: 0x05a7,
+		Data3: 0x4c33,
+		Data4: [8]byte{0x90, 0x4f, 0x7f, 0xbc, 0xee, 0xe6, 0x0e, 0x82},
+	}
+
+	// FWPM_LAYER_OUTBOUND_TRANSPORT_V4: {09e61aea-d214-46e2-9b21-b26b0b2f28c8}
+	LayerOutboundTransportV4 = windows.GUID{
+		Data1: 0x09e61aea,
+		Data2: 0xd214,
+		Data3: 0x46e2,
+		Data4: [8]byte{0x9b, 0x21, 0xb2, 0x6b, 0x0b, 0x2f, 0x28, 0xc8},
+	}
+
+	// FWPM_LAYER_OUTBOUND_IPPACKET_V4: {1e5c9fae-8a84-4135-a331-950b54229ecd}
+	LayerOutboundIPPacketV4 = windows.GUID{
+		Data1: 0x1e5c9fae,
+		Data2: 0x8a84,
+		Data3: 0x4135,
+		Data4: [8]byte{0xa3, 0x31, 0x95, 0x0b, 0x54, 0x22, 0x9e, 0xcd},
+	}
 )
 
 // WFP Filtering Condition Field GUIDs
@@ -103,6 +128,14 @@ var (
 		Data3: 0x4f49,
 		Data4: [8]byte{0x87, 0x12, 0x93, 0x8a, 0x9a, 0xb2, 0x89, 0xc1},
 	}
+
+	// FYRNOX Dynamic Kill Switch Sublayer GUID (V4+V6): {b814e2a7-63c4-4d0e-9a51-27c0f14b8e32}
+	SublayerFyrnoxKillSwitch = windows.GUID{
+		Data1: 0xb814e2a7,
+		Data2: 0x63c4,
+		Data3: 0x4d0e,
+		Data4: [8]byte{0x9a, 0x51, 0x27, 0xc0, 0xf1, 0x4b, 0x8e, 0x32},
+	}
 )
 
 const (
@@ -119,7 +152,8 @@ const (
 	fwpUint32                  uint32 = 3
 	fwpUint64                  uint32 = 4
 	fwpByteArray16Type         uint32 = 11
-	fwpV6AddrMask              uint32 = 21
+	fwpV4AddrMask              uint32 = 0x100 // FWP_V4_ADDR_MASK (fwptypes.h)
+	fwpV6AddrMask              uint32 = 0x101 // FWP_V6_ADDR_MASK (fwptypes.h)
 	fwpConditionFlagIsLoopback uint32 = 0x00000001
 
 	ipProtoICMPv6 uint8 = 58
@@ -137,6 +171,29 @@ var (
 // This prevents submitting incompatible layer-condition combinations to the Base Filtering Engine (BFE).
 func ValidateFilterCondition(layerKey windows.GUID, fieldKey windows.GUID) error {
 	switch layerKey {
+	case LayerALEAuthConnectV4:
+		switch fieldKey {
+		case ConditionFlags, ConditionInterfaceIndex, ConditionIPRemoteAddress,
+			ConditionIPRemotePort, ConditionIPProtocol:
+			return nil
+		default:
+			return fmt.Errorf("%w: field %v at ALE_AUTH_CONNECT_V4", ErrUnsupportedLayerCondition, fieldKey)
+		}
+	case LayerOutboundTransportV4:
+		switch fieldKey {
+		case ConditionFlags, ConditionInterfaceIndex, ConditionIPRemoteAddress,
+			ConditionIPRemotePort, ConditionIPProtocol:
+			return nil
+		default:
+			return fmt.Errorf("%w: field %v at OUTBOUND_TRANSPORT_V4", ErrUnsupportedLayerCondition, fieldKey)
+		}
+	case LayerOutboundIPPacketV4:
+		switch fieldKey {
+		case ConditionFlags, ConditionInterfaceIndex, ConditionIPRemoteAddress:
+			return nil
+		default:
+			return fmt.Errorf("%w: field %v at OUTBOUND_IPPACKET_V4", ErrUnsupportedLayerCondition, fieldKey)
+		}
 	case LayerALEAuthConnectV6:
 		switch fieldKey {
 		case ConditionFlags, ConditionInterfaceIndex, ConditionIPRemoteAddress,
@@ -214,6 +271,11 @@ type FwpmFilterCondition0 struct {
 	FieldKey       windows.GUID
 	MatchType      uint32
 	ConditionValue FwpConditionValue0
+}
+
+type FwpV4AddrAndMask struct {
+	Addr uint32
+	Mask uint32
 }
 
 type FwpV6AddrAndMask struct {
@@ -336,11 +398,12 @@ func (r *realWfpEngine) AddFilter(handle uintptr, filter *FwpmFilter0) (uint64, 
 // independent Windows Service or persistent filters (flags = 0) with an external recovery agent
 // are required, which constitutes a distinct architecture subject to separate review.
 type WfpManager struct {
-	mu           sync.Mutex
-	engineHandle uintptr
-	active       bool
-	filterIDs    []uint64
-	api          wfpEngineAPI
+	mu             sync.Mutex
+	engineHandle   uintptr
+	active         bool
+	killSwitchMode bool
+	filterIDs      []uint64
+	api            wfpEngineAPI
 }
 
 // NewWfpManager creates a new instance of WfpManager
@@ -853,11 +916,12 @@ func (m *WfpManager) Close() error {
 	err := m.api.Close(m.engineHandle)
 	m.engineHandle = 0
 	m.active = false
+	m.killSwitchMode = false
 	m.filterIDs = nil
 	if err != nil {
 		return fmt.Errorf("closing WFP engine: %w", err)
 	}
-	LogInfo("WFP IPv6 leak prevention dynamic session closed and kernel filters purged")
+	LogInfo("WFP dynamic session closed and kernel filters purged")
 	return nil
 }
 
@@ -868,9 +932,322 @@ func (m *WfpManager) IsActive() bool {
 	return m.active
 }
 
+// IsKillSwitchMode reports whether full dynamic IPv4+IPv6 Kill Switch rules are active.
+func (m *WfpManager) IsKillSwitchMode() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.active && m.killSwitchMode
+}
+
 // FilterCount returns the number of active filters installed in the dynamic session
 func (m *WfpManager) FilterCount() int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return len(m.filterIDs)
+}
+
+func ipv4ToHostUint32(ip net.IP) uint32 {
+	ip4 := ip.To4()
+	if ip4 == nil {
+		return 0
+	}
+	return uint32(ip4[0])<<24 | uint32(ip4[1])<<16 | uint32(ip4[2])<<8 | uint32(ip4[3])
+}
+
+// EnableFullKillSwitch installs fail-safe dynamic-session (FWPM_SESSION_FLAG_DYNAMIC) IPv4 and optional IPv6
+// outbound Kill Switch filters permitting only loopback, Wintun, RFC1918 LAN, DHCP, link-local ICMPv6,
+// and the exact outer MASQUE endpoint. On process crash or forced kill, Windows BFE auto-purges all filters.
+func (m *WfpManager) EnableFullKillSwitch(tunIfIndex uint32, outerMasqueIP net.IP, outerMasquePort uint16, enableV6 bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if m.active {
+		return nil
+	}
+	if tunIfIndex == 0 {
+		return errors.New("invalid Wintun interface index (must be > 0)")
+	}
+
+	var session FwpmSession0
+	session.Flags = fwpmSessionFlagDynamic
+	sName, _ := syscall.UTF16PtrFromString("FYRNOX Dynamic Kill Switch Session")
+	session.DisplayData.Name = sName
+
+	handle, err := m.api.Open(nil, rpcCAuthnDefault, 0, &session)
+	if err != nil {
+		return fmt.Errorf("opening WFP dynamic Kill Switch session: %w", err)
+	}
+	m.engineHandle = handle
+
+	abortAndClose := func(cause error) error {
+		_ = m.api.AbortTx(handle)
+		_ = m.api.Close(handle)
+		m.engineHandle = 0
+		m.active = false
+		m.killSwitchMode = false
+		m.filterIDs = nil
+		return cause
+	}
+
+	if err := m.api.BeginTx(handle); err != nil {
+		_ = m.api.Close(handle)
+		m.engineHandle = 0
+		return fmt.Errorf("beginning WFP Kill Switch transaction: %w", err)
+	}
+
+	subName, _ := syscall.UTF16PtrFromString("FYRNOX Dynamic Kill Switch SubLayer")
+	subDesc, _ := syscall.UTF16PtrFromString("Fail-safe dynamic Wintun TUN leak protection")
+	subLayer := FwpmSubLayer0{
+		SubLayerKey: SublayerFyrnoxKillSwitch,
+		DisplayData: FwpmDisplayData0{Name: subName, Description: subDesc},
+		Weight:      fyrnoxSublayerWeight,
+	}
+	if err := m.api.AddSubLayer(handle, &subLayer); err != nil {
+		return abortAndClose(fmt.Errorf("adding WFP Kill Switch sublayer: %w", err))
+	}
+
+	var (
+		anchoredU32     []uint32
+		anchoredU16     []uint16
+		anchoredU8      []uint8
+		anchoredV4Mask  []FwpV4AddrAndMask
+		anchoredV6Mask  []FwpV6AddrAndMask
+		anchoredIP16    [][16]byte
+		anchoredWeights []*uint64
+		installedIDs    []uint64
+	)
+
+	addRule := func(name, desc string, layer windows.GUID, action uint32, weight uint64, conds []FwpmFilterCondition0) error {
+		f, wPtr, err := buildFilterRule(name, desc, layer, SublayerFyrnoxKillSwitch, action, weight, conds)
+		if err != nil {
+			return err
+		}
+		anchoredWeights = append(anchoredWeights, wPtr)
+		id, err := m.api.AddFilter(handle, f)
+		if err != nil {
+			return fmt.Errorf("adding %s: %w", name, err)
+		}
+		installedIDs = append(installedIDs, id)
+		return nil
+	}
+
+	// Anchored shared values
+	anchoredU32 = append(anchoredU32, fwpConditionFlagIsLoopback)
+	loopbackPtr := unsafe.Pointer(&anchoredU32[len(anchoredU32)-1])
+	anchoredU32 = append(anchoredU32, tunIfIndex)
+	tunIfPtr := unsafe.Pointer(&anchoredU32[len(anchoredU32)-1])
+
+	loopbackCond := []FwpmFilterCondition0{{FieldKey: ConditionFlags, MatchType: fwpMatchFlagsAllSet, ConditionValue: FwpConditionValue0{Type: fwpUint32, Value: loopbackPtr}}}
+	wintunCond := []FwpmFilterCondition0{{FieldKey: ConditionInterfaceIndex, MatchType: fwpMatchEqual, ConditionValue: FwpConditionValue0{Type: fwpUint32, Value: tunIfPtr}}}
+	nonWintunCond := []FwpmFilterCondition0{{FieldKey: ConditionInterfaceIndex, MatchType: fwpMatchNotEqual, ConditionValue: FwpConditionValue0{Type: fwpUint32, Value: tunIfPtr}}}
+
+	// --- IPv4 Dynamic Kill Switch Rules ---
+	for _, spec := range []struct {
+		name  string
+		layer windows.GUID
+	}{
+		{"FYRNOX-KS-Permit-Loopback-V4-ALE", LayerALEAuthConnectV4},
+		{"FYRNOX-KS-Permit-Loopback-V4-Trans", LayerOutboundTransportV4},
+		{"FYRNOX-KS-Permit-Loopback-V4-Pkt", LayerOutboundIPPacketV4},
+	} {
+		if err := addRule(spec.name, "Permit IPv4 loopback", spec.layer, fwpActionPermit, 15, loopbackCond); err != nil {
+			return abortAndClose(err)
+		}
+	}
+	for _, spec := range []struct {
+		name  string
+		layer windows.GUID
+	}{
+		{"FYRNOX-KS-Permit-Wintun-V4-ALE", LayerALEAuthConnectV4},
+		{"FYRNOX-KS-Permit-Wintun-V4-Trans", LayerOutboundTransportV4},
+		{"FYRNOX-KS-Permit-Wintun-V4-Pkt", LayerOutboundIPPacketV4},
+	} {
+		if err := addRule(spec.name, "Permit IPv4 via Wintun TUN", spec.layer, fwpActionPermit, 14, wintunCond); err != nil {
+			return abortAndClose(err)
+		}
+	}
+
+	// RFC1918 LAN subnets
+	lanSubnets := []FwpV4AddrAndMask{
+		{Addr: 0x0A000000, Mask: 0xFF000000}, // 10.0.0.0/8
+		{Addr: 0xAC100000, Mask: 0xFFF00000}, // 172.16.0.0/12
+		{Addr: 0xC0A80000, Mask: 0xFFFF0000}, // 192.168.0.0/16
+	}
+	for _, sub := range lanSubnets {
+		anchoredV4Mask = append(anchoredV4Mask, sub)
+		ptr := unsafe.Pointer(&anchoredV4Mask[len(anchoredV4Mask)-1])
+		cond := []FwpmFilterCondition0{{FieldKey: ConditionIPRemoteAddress, MatchType: fwpMatchEqual, ConditionValue: FwpConditionValue0{Type: fwpV4AddrMask, Value: ptr}}}
+		for _, l := range []struct {
+			sfx   string
+			layer windows.GUID
+		}{
+			{"ALE", LayerALEAuthConnectV4},
+			{"Trans", LayerOutboundTransportV4},
+			{"Pkt", LayerOutboundIPPacketV4},
+		} {
+			if err := addRule(fmt.Sprintf("FYRNOX-KS-Permit-LAN-%x-%s", sub.Addr, l.sfx), "Permit private LAN IPv4", l.layer, fwpActionPermit, 13, cond); err != nil {
+				return abortAndClose(err)
+			}
+		}
+	}
+
+	// DHCP UDP 67/68
+	anchoredU8 = append(anchoredU8, ipProtoUDP)
+	udpPtr := unsafe.Pointer(&anchoredU8[len(anchoredU8)-1])
+	for _, port := range []uint16{67, 68} {
+		anchoredU16 = append(anchoredU16, port)
+		pPtr := unsafe.Pointer(&anchoredU16[len(anchoredU16)-1])
+		cond := []FwpmFilterCondition0{
+			{FieldKey: ConditionIPProtocol, MatchType: fwpMatchEqual, ConditionValue: FwpConditionValue0{Type: fwpUint8, Value: udpPtr}},
+			{FieldKey: ConditionIPRemotePort, MatchType: fwpMatchEqual, ConditionValue: FwpConditionValue0{Type: fwpUint16, Value: pPtr}},
+		}
+		if err := addRule(fmt.Sprintf("FYRNOX-KS-Permit-DHCP-%d-ALE", port), "Permit DHCP UDP", LayerALEAuthConnectV4, fwpActionPermit, 13, cond); err != nil {
+			return abortAndClose(err)
+		}
+		if err := addRule(fmt.Sprintf("FYRNOX-KS-Permit-DHCP-%d-Trans", port), "Permit DHCP UDP", LayerOutboundTransportV4, fwpActionPermit, 13, cond); err != nil {
+			return abortAndClose(err)
+		}
+	}
+
+	// Outer MASQUE endpoint exception (narrow IP + port + TCP at ALE/Trans; IP-only at IPPacket)
+	if outerMasqueIP != nil && outerMasquePort > 0 {
+		anchoredU16 = append(anchoredU16, outerMasquePort)
+		portPtr := unsafe.Pointer(&anchoredU16[len(anchoredU16)-1])
+		anchoredU8 = append(anchoredU8, ipProtoTCP)
+		tcpPtr := unsafe.Pointer(&anchoredU8[len(anchoredU8)-1])
+
+		if ip4 := outerMasqueIP.To4(); ip4 != nil {
+			anchoredV4Mask = append(anchoredV4Mask, FwpV4AddrAndMask{Addr: ipv4ToHostUint32(ip4), Mask: 0xFFFFFFFF})
+			ipPtr := unsafe.Pointer(&anchoredV4Mask[len(anchoredV4Mask)-1])
+			transCond := []FwpmFilterCondition0{
+				{FieldKey: ConditionIPRemoteAddress, MatchType: fwpMatchEqual, ConditionValue: FwpConditionValue0{Type: fwpV4AddrMask, Value: ipPtr}},
+				{FieldKey: ConditionIPRemotePort, MatchType: fwpMatchEqual, ConditionValue: FwpConditionValue0{Type: fwpUint16, Value: portPtr}},
+				{FieldKey: ConditionIPProtocol, MatchType: fwpMatchEqual, ConditionValue: FwpConditionValue0{Type: fwpUint8, Value: tcpPtr}},
+			}
+			netCond := []FwpmFilterCondition0{
+				{FieldKey: ConditionIPRemoteAddress, MatchType: fwpMatchEqual, ConditionValue: FwpConditionValue0{Type: fwpV4AddrMask, Value: ipPtr}},
+			}
+			if err := addRule("FYRNOX-KS-Permit-Masque-V4-ALE", "Permit outer MASQUE IPv4 TCP", LayerALEAuthConnectV4, fwpActionPermit, 12, transCond); err != nil {
+				return abortAndClose(err)
+			}
+			if err := addRule("FYRNOX-KS-Permit-Masque-V4-Trans", "Permit outer MASQUE IPv4 TCP", LayerOutboundTransportV4, fwpActionPermit, 12, transCond); err != nil {
+				return abortAndClose(err)
+			}
+			if err := addRule("FYRNOX-KS-Permit-Masque-V4-Pkt", "Permit outer MASQUE IPv4", LayerOutboundIPPacketV4, fwpActionPermit, 12, netCond); err != nil {
+				return abortAndClose(err)
+			}
+		} else if enableV6 {
+			var b16 [16]byte
+			copy(b16[:], outerMasqueIP.To16())
+			anchoredIP16 = append(anchoredIP16, b16)
+			ipPtr := unsafe.Pointer(&anchoredIP16[len(anchoredIP16)-1])
+			transCond := []FwpmFilterCondition0{
+				{FieldKey: ConditionIPRemoteAddress, MatchType: fwpMatchEqual, ConditionValue: FwpConditionValue0{Type: fwpByteArray16Type, Value: ipPtr}},
+				{FieldKey: ConditionIPRemotePort, MatchType: fwpMatchEqual, ConditionValue: FwpConditionValue0{Type: fwpUint16, Value: portPtr}},
+				{FieldKey: ConditionIPProtocol, MatchType: fwpMatchEqual, ConditionValue: FwpConditionValue0{Type: fwpUint8, Value: tcpPtr}},
+			}
+			netCond := []FwpmFilterCondition0{
+				{FieldKey: ConditionIPRemoteAddress, MatchType: fwpMatchEqual, ConditionValue: FwpConditionValue0{Type: fwpByteArray16Type, Value: ipPtr}},
+			}
+			if err := addRule("FYRNOX-KS-Permit-Masque-V6-ALE", "Permit outer MASQUE IPv6 TCP", LayerALEAuthConnectV6, fwpActionPermit, 12, transCond); err != nil {
+				return abortAndClose(err)
+			}
+			if err := addRule("FYRNOX-KS-Permit-Masque-V6-Trans", "Permit outer MASQUE IPv6 TCP", LayerOutboundTransportV6, fwpActionPermit, 12, transCond); err != nil {
+				return abortAndClose(err)
+			}
+			if err := addRule("FYRNOX-KS-Permit-Masque-V6-Pkt", "Permit outer MASQUE IPv6", LayerOutboundIPPacketV6, fwpActionPermit, 12, netCond); err != nil {
+				return abortAndClose(err)
+			}
+		}
+	}
+
+	// Default-Deny IPv4 on non-Wintun interfaces
+	for _, spec := range []struct {
+		name  string
+		layer windows.GUID
+	}{
+		{"FYRNOX-KS-Block-V4-ALE", LayerALEAuthConnectV4},
+		{"FYRNOX-KS-Block-V4-Trans", LayerOutboundTransportV4},
+		{"FYRNOX-KS-Block-V4-Pkt", LayerOutboundIPPacketV4},
+	} {
+		if err := addRule(spec.name, "Block non-Wintun outbound IPv4", spec.layer, fwpActionBlock, 10, nonWintunCond); err != nil {
+			return abortAndClose(err)
+		}
+	}
+
+	// --- Optional IPv6 Dynamic Kill Switch Rules ---
+	if enableV6 {
+		for _, spec := range []struct {
+			name  string
+			layer windows.GUID
+		}{
+			{"FYRNOX-KS-Permit-Loopback-V6-ALE", LayerALEAuthConnectV6},
+			{"FYRNOX-KS-Permit-Loopback-V6-Trans", LayerOutboundTransportV6},
+			{"FYRNOX-KS-Permit-Loopback-V6-Pkt", LayerOutboundIPPacketV6},
+		} {
+			if err := addRule(spec.name, "Permit IPv6 loopback", spec.layer, fwpActionPermit, 15, loopbackCond); err != nil {
+				return abortAndClose(err)
+			}
+		}
+		for _, spec := range []struct {
+			name  string
+			layer windows.GUID
+		}{
+			{"FYRNOX-KS-Permit-Wintun-V6-ALE", LayerALEAuthConnectV6},
+			{"FYRNOX-KS-Permit-Wintun-V6-Trans", LayerOutboundTransportV6},
+			{"FYRNOX-KS-Permit-Wintun-V6-Pkt", LayerOutboundIPPacketV6},
+		} {
+			if err := addRule(spec.name, "Permit IPv6 via Wintun TUN", spec.layer, fwpActionPermit, 14, wintunCond); err != nil {
+				return abortAndClose(err)
+			}
+		}
+		anchoredV6Mask = append(anchoredV6Mask, FwpV6AddrAndMask{Addr: [16]byte{0xfe, 0x80}, PrefixLength: 10})
+		fe80Ptr := unsafe.Pointer(&anchoredV6Mask[len(anchoredV6Mask)-1])
+		anchoredV6Mask = append(anchoredV6Mask, FwpV6AddrAndMask{Addr: [16]byte{0xff, 0x02}, PrefixLength: 16})
+		ff02Ptr := unsafe.Pointer(&anchoredV6Mask[len(anchoredV6Mask)-1])
+		anchoredU8 = append(anchoredU8, ipProtoICMPv6)
+		icmpPtr := unsafe.Pointer(&anchoredU8[len(anchoredU8)-1])
+
+		for _, s := range []struct {
+			tag string
+			ptr unsafe.Pointer
+		}{{"LinkLocal", fe80Ptr}, {"Multicast", ff02Ptr}} {
+			transCond := []FwpmFilterCondition0{
+				{FieldKey: ConditionIPProtocol, MatchType: fwpMatchEqual, ConditionValue: FwpConditionValue0{Type: fwpUint8, Value: icmpPtr}},
+				{FieldKey: ConditionIPRemoteAddress, MatchType: fwpMatchEqual, ConditionValue: FwpConditionValue0{Type: fwpV6AddrMask, Value: s.ptr}},
+			}
+			pktCond := []FwpmFilterCondition0{
+				{FieldKey: ConditionIPRemoteAddress, MatchType: fwpMatchEqual, ConditionValue: FwpConditionValue0{Type: fwpV6AddrMask, Value: s.ptr}},
+			}
+			if err := addRule("FYRNOX-KS-Permit-ICMPv6-"+s.tag+"-Trans", "Permit link-local ICMPv6", LayerOutboundTransportV6, fwpActionPermit, 13, transCond); err != nil {
+				return abortAndClose(err)
+			}
+			if err := addRule("FYRNOX-KS-Permit-NDP-"+s.tag+"-Pkt", "Permit link-local NDP", LayerOutboundIPPacketV6, fwpActionPermit, 13, pktCond); err != nil {
+				return abortAndClose(err)
+			}
+		}
+
+		for _, spec := range []struct {
+			name  string
+			layer windows.GUID
+		}{
+			{"FYRNOX-KS-Block-V6-ALE", LayerALEAuthConnectV6},
+			{"FYRNOX-KS-Block-V6-Trans", LayerOutboundTransportV6},
+			{"FYRNOX-KS-Block-V6-Pkt", LayerOutboundIPPacketV6},
+		} {
+			if err := addRule(spec.name, "Block non-Wintun outbound IPv6", spec.layer, fwpActionBlock, 10, nonWintunCond); err != nil {
+				return abortAndClose(err)
+			}
+		}
+	}
+
+	if err := m.api.CommitTx(handle); err != nil {
+		return abortAndClose(fmt.Errorf("committing WFP Kill Switch transaction: %w", err))
+	}
+
+	m.active = true
+	m.killSwitchMode = true
+	m.filterIDs = installedIDs
+	LogInfo("WFP dynamic Kill Switch engaged (%d fail-safe filters; auto-purged on crash/exit)", len(installedIDs))
+	return nil
 }

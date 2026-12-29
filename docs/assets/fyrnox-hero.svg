@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 380" width="1200" height="380" role="img" aria-label="FYRNOX v1.2.0 Holographic Windows VPN Client Hero Banner">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 380" width="1200" height="380" role="img" aria-label="FYRNOX v1.3.0 Holographic Windows VPN Client Hero Banner">
   <defs>
     <radialGradient id="bgGlowAmber" cx="76%" cy="50%" r="42%">
       <stop offset="0%" stop-color="#FF6A00" stop-opacity="0.22"/>
@@ -128,7 +128,7 @@
     <!-- Status Pill -->
     <rect x="64" y="68" width="236" height="30" rx="15" fill="url(#glassCard)" stroke="#D9954B" stroke-opacity="0.45" stroke-width="1"/>
     <circle cx="82" cy="83" r="4" fill="#FF6A00" class="node-pulse" filter="url(#glowAmber)"/>
-    <text x="96" y="87" fill="#E2E8F0" font-size="12" font-weight="600" letter-spacing="1.2">v1.2.0 • WINDOWS x64 / ARM64 / x86</text>
+    <text x="96" y="87" fill="#E2E8F0" font-size="12" font-weight="600" letter-spacing="1.2">v1.3.0 • WINDOWS x64 / ARM64 / x86</text>
 
     <!-- Title -->
     <text x="64" y="168" fill="url(#titleGrad)" font-size="78" font-weight="800" letter-spacing="4">FYRNOX</text>

@@ -4,7 +4,57 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 )
+
+// normalizeTheme maps legacy or unknown theme names cleanly to the default "ember" theme.
+func normalizeTheme(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "midnight":
+		return "midnight"
+	case "arctic":
+		return "arctic"
+	case "emerald":
+		return "emerald"
+	case "ember":
+		return "ember"
+	default:
+		return "ember"
+	}
+}
+
+func boolPtr(v bool) *bool { return &v }
+
+func (s VpnSettings) autoCheckUpdatesEnabled() bool {
+	if s.AutoCheckUpdates == nil {
+		return true
+	}
+	return *s.AutoCheckUpdates
+}
+
+func normalizeHostList(list []string, limit int) []string {
+	if len(list) == 0 {
+		return nil
+	}
+	seen := make(map[string]bool, len(list))
+	out := make([]string, 0, len(list))
+	for _, raw := range list {
+		h := strings.TrimSpace(raw)
+		if h == "" {
+			continue
+		}
+		key := strings.ToLower(h)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, h)
+		if limit > 0 && len(out) >= limit {
+			break
+		}
+	}
+	return out
+}
 
 func defaultSettings() VpnSettings {
 	return VpnSettings{
@@ -23,6 +73,12 @@ func defaultSettings() VpnSettings {
 		IPProtocol:         "dual", // "dual", "ipv4", "ipv6"
 		KillSwitch:         false,
 		AutoReconnect:      true,
+		Theme:              "ember",
+		MinimizeToTray:     false,
+		StartWithWindows:   false,
+		AutoCheckUpdates:   boolPtr(true),
+		FavoriteServers:    nil,
+		RecentServers:      nil,
 	}
 }
 
@@ -52,6 +108,12 @@ func loadSettings() VpnSettings {
 	if loaded.IPProtocol == "" {
 		loaded.IPProtocol = "dual"
 	}
+	loaded.Theme = normalizeTheme(loaded.Theme)
+	if loaded.AutoCheckUpdates == nil {
+		loaded.AutoCheckUpdates = boolPtr(true)
+	}
+	loaded.FavoriteServers = normalizeHostList(loaded.FavoriteServers, maxFavoriteServers)
+	loaded.RecentServers = normalizeHostList(loaded.RecentServers, maxRecentServers)
 	return loaded
 }
 
@@ -70,6 +132,12 @@ func loadSettingsFile(path string) (VpnSettings, error) {
 		return s, err
 	}
 	err = json.Unmarshal(data, &s)
+	s.Theme = normalizeTheme(s.Theme)
+	if s.AutoCheckUpdates == nil {
+		s.AutoCheckUpdates = boolPtr(true)
+	}
+	s.FavoriteServers = normalizeHostList(s.FavoriteServers, maxFavoriteServers)
+	s.RecentServers = normalizeHostList(s.RecentServers, maxRecentServers)
 	return s, err
 }
 

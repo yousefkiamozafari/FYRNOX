@@ -19,22 +19,23 @@ var (
 )
 
 const (
-	nimAdd         = 0x00000000
-	nimModify      = 0x00000001
-	nimDelete      = 0x00000002
-	nifMessage     = 0x00000001
-	nifIcon        = 0x00000002
-	nifTip         = 0x00000004
-	mfString       = 0x00000000
-	mfSeparator    = 0x00000800
-	mfDisabled     = 0x00000002
-	mfChecked      = 0x00000008
-	tpmRightalign  = 0x0008
-	tpmBottomalign = 0x0020
-	tpmReturncmd   = 0x0100
-	wmLButtonUp    = 0x0202
-	wmRButtonUp    = 0x0205
-	wmTrayMessage  = 0x0400 + 101 // WM_USER + 101
+	nimAdd          = 0x00000000
+	nimModify       = 0x00000001
+	nimDelete       = 0x00000002
+	nifMessage      = 0x00000001
+	nifIcon         = 0x00000002
+	nifTip          = 0x00000004
+	mfString        = 0x00000000
+	mfSeparator     = 0x00000800
+	mfDisabled      = 0x00000002
+	mfChecked       = 0x00000008
+	tpmRightalign   = 0x0008
+	tpmBottomalign  = 0x0020
+	tpmReturncmd    = 0x0100
+	wmLButtonUp     = 0x0202
+	wmLButtonDblClk = 0x0203
+	wmRButtonUp     = 0x0205
+	wmTrayMessage   = 0x0400 + 101 // WM_USER + 101
 )
 
 type notifyIconDataW struct {
@@ -61,17 +62,55 @@ type point struct {
 }
 
 type TrayManager struct {
-	hwnd      uintptr
-	hIcon     uintptr
-	nid       notifyIconDataW
-	engine    *VpnEngine
-	installed bool
+	hwnd        uintptr
+	hIcon       uintptr
+	nid         notifyIconDataW
+	engine      *VpnEngine
+	installed   bool
+	onExit      func()
+	prevWndProc uintptr
+	wndProcCB   uintptr
+	forceExit   bool
 }
 
-var globalTray *TrayManager
+var (
+	globalTray      *TrayManager
+	trayCallbackPtr = syscall.NewCallback(trayWindowProc)
+)
+
+func trayWindowProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
+	t := globalTray
+	if t != nil {
+		switch msg {
+		case wmTrayMessage:
+			switch uint32(lParam & 0xFFFF) {
+			case wmLButtonUp, wmLButtonDblClk:
+				t.ToggleWindowVisibility()
+				return 0
+			case wmRButtonUp:
+				t.ShowTrayContextMenu()
+				return 0
+			}
+		case wmClose:
+			minToTray := false
+			if t.engine != nil {
+				minToTray = t.engine.GetSettings().MinimizeToTray
+			}
+			if shouldMinimizeOnClose(minToTray, t.installed, t.forceExit) {
+				HideMainWindow(hwnd)
+				return 0
+			}
+		}
+		if t.prevWndProc != 0 {
+			return callPrevWindowProc(t.prevWndProc, hwnd, msg, wParam, lParam)
+		}
+	}
+	return 0
+}
 
 // InitSystemTray registers FYRNOX in the Windows system notification area (Tray)
-func InitSystemTray(hwnd uintptr, engine *VpnEngine) *TrayManager {
+// and subclasses the window procedure so tray clicks and minimize-to-tray work natively.
+func InitSystemTray(hwnd uintptr, engine *VpnEngine, onExit func()) *TrayManager {
 	if hwnd == 0 {
 		return nil
 	}
@@ -100,6 +139,7 @@ func InitSystemTray(hwnd uintptr, engine *VpnEngine) *TrayManager {
 		hwnd:   hwnd,
 		hIcon:  hIcon,
 		engine: engine,
+		onExit: onExit,
 	}
 
 	t.nid.cbSize = uint32(unsafe.Sizeof(t.nid))
@@ -116,10 +156,27 @@ func InitSystemTray(hwnd uintptr, engine *VpnEngine) *TrayManager {
 	if r != 0 {
 		t.installed = true
 		LogInfo("System tray icon successfully attached.")
+	} else {
+		LogWarn("System tray icon registration failed; close-to-tray disabled.")
 	}
 
 	globalTray = t
+	if prev := setWindowProcSubclass(hwnd, trayCallbackPtr); prev != 0 {
+		t.prevWndProc = prev
+		t.wndProcCB = trayCallbackPtr
+		LogInfo("Tray WndProc subclass attached cleanly.")
+	} else {
+		LogWarn("Could not attach tray WndProc subclass; tray click handling unavailable.")
+	}
 	return t
+}
+
+func (t *TrayManager) ToggleWindowVisibility() {
+	if IsMainWindowVisible(t.hwnd) {
+		HideMainWindow(t.hwnd)
+	} else {
+		ShowMainWindow(t.hwnd)
+	}
 }
 
 // UpdateTrayStatus updates tooltip and tray icon state based on VPN connection
@@ -166,9 +223,21 @@ func (t *TrayManager) ShowTrayContextMenu() {
 	procSetForegroundWindow.Call(t.hwnd)
 
 	state := StateDisconnected
+	activeHost := ""
+	var settings VpnSettings
+	var allServers []ServerLocation
 	if t.engine != nil {
-		state = t.engine.GetStatus().State
+		st := t.engine.GetStatus()
+		state = st.State
+		settings = st.Settings
+		if st.Server != nil {
+			activeHost = st.Server.Hostname
+		}
+		allServers = t.engine.GetServers()
 	}
+
+	quickSwitch := mergeQuickSwitchServers(settings.FavoriteServers, settings.RecentServers, allServers, maxRecentServers)
+	model := buildTrayMenuModel(state, activeHost, IsMainWindowVisible(t.hwnd), quickSwitch)
 
 	// Menu items IDs
 	const (
@@ -179,6 +248,8 @@ func (t *TrayManager) ShowTrayContextMenu() {
 		idModeGame  = 205
 		idShowDash  = 206
 		idExit      = 207
+		idQuickBase = 300
+		mfPopup     = 0x00000010
 	)
 
 	// 1. Title Item
@@ -187,16 +258,22 @@ func (t *TrayManager) ShowTrayContextMenu() {
 	procAppendMenuW.Call(hMenu, mfSeparator, 0, 0)
 
 	// 2. Connect / Disconnect Action
-	var connLabel string
-	if state == StateConnected {
-		connLabel = "Disconnect"
-	} else if state == StateConnecting {
-		connLabel = "Connecting..."
-	} else {
-		connLabel = "Connect Now"
-	}
-	connStr, _ := syscall.UTF16PtrFromString(connLabel)
+	connStr, _ := syscall.UTF16PtrFromString(model.ConnectLabel)
 	procAppendMenuW.Call(hMenu, mfString, idConnect, uintptr(unsafe.Pointer(connStr)))
+
+	// 2b. Quick Switch Submenu (Favorites first, then Recent)
+	if len(model.QuickSwitch) > 0 {
+		hSub, _, _ := procCreatePopupMenu.Call()
+		if hSub != 0 {
+			defer procDestroyMenu.Call(hSub)
+			for i, srv := range model.QuickSwitch {
+				lbl, _ := syscall.UTF16PtrFromString(formatQuickSwitchLabel(srv, activeHost))
+				procAppendMenuW.Call(hSub, mfString, uintptr(idQuickBase+i), uintptr(unsafe.Pointer(lbl)))
+			}
+			qsTitle, _ := syscall.UTF16PtrFromString("Quick Switch")
+			procAppendMenuW.Call(hMenu, mfPopup, hSub, uintptr(unsafe.Pointer(qsTitle)))
+		}
+	}
 	procAppendMenuW.Call(hMenu, mfSeparator, 0, 0)
 
 	// 3. Routing Modes
@@ -204,10 +281,9 @@ func (t *TrayManager) ShowTrayContextMenu() {
 	var tunFlag uintptr = mfString
 	var gameFlag uintptr = mfString
 
-	status := t.engine.GetStatus()
-	if !status.TunActive {
+	if t.engine != nil && !t.engine.GetStatus().TunActive {
 		proxyFlag |= mfChecked
-	} else {
+	} else if t.engine != nil {
 		tunFlag |= mfChecked
 	}
 	if globalGamer.GetStats().Active {
@@ -220,13 +296,13 @@ func (t *TrayManager) ShowTrayContextMenu() {
 	tStr, _ := syscall.UTF16PtrFromString("Wintun Layer-3 TUN")
 	procAppendMenuW.Call(hMenu, tunFlag, idModeTun, uintptr(unsafe.Pointer(tStr)))
 
-	gStr, _ := syscall.UTF16PtrFromString("⚡ Gaming Accelerator")
+	gStr, _ := syscall.UTF16PtrFromString("Gaming Accelerator")
 	procAppendMenuW.Call(hMenu, gameFlag, idModeGame, uintptr(unsafe.Pointer(gStr)))
 
 	procAppendMenuW.Call(hMenu, mfSeparator, 0, 0)
 
-	// 4. Open & Exit
-	openStr, _ := syscall.UTF16PtrFromString("Open FYRNOX Window")
+	// 4. Show/Hide & Graceful Exit
+	openStr, _ := syscall.UTF16PtrFromString(model.ShowHideLabel)
 	procAppendMenuW.Call(hMenu, mfString, idShowDash, uintptr(unsafe.Pointer(openStr)))
 
 	exitStr, _ := syscall.UTF16PtrFromString("Exit FYRNOX")
@@ -242,27 +318,36 @@ func (t *TrayManager) ShowTrayContextMenu() {
 	)
 
 	// Handle selection
-	switch cmd {
-	case idConnect:
+	switch {
+	case cmd == idConnect:
 		if state == StateConnected {
 			go t.engine.Disconnect()
 		} else if state == StateDisconnected {
 			go t.engine.Connect()
 		}
-	case idModeProxy:
+	case cmd >= idQuickBase && int(cmd-idQuickBase) < len(model.QuickSwitch):
+		target := model.QuickSwitch[int(cmd-idQuickBase)]
+		go func(host string) {
+			_ = t.engine.SelectServer(host)
+		}(target.Hostname)
+	case cmd == idModeProxy:
 		t.engine.SetTunMode(false)
-	case idModeTun:
+	case cmd == idModeTun:
 		t.engine.SetTunMode(true)
-	case idModeGame:
+	case cmd == idModeGame:
 		stats := globalGamer.GetStats()
 		globalGamer.SetGamingMode(!stats.Active)
-	case idShowDash:
-		procShowWindow.Call(t.hwnd, uintptr(swRestore))
-		procSetForegroundWindow.Call(t.hwnd)
-	case idExit:
-		_ = t.engine.Disconnect()
-		t.Remove()
-		os.Exit(0)
+	case cmd == idShowDash:
+		t.ToggleWindowVisibility()
+	case cmd == idExit:
+		t.forceExit = true
+		if t.onExit != nil {
+			go t.onExit()
+		} else {
+			t.Remove()
+			_ = t.engine.Disconnect()
+			os.Exit(0)
+		}
 	}
 }
 
@@ -271,6 +356,14 @@ func (t *TrayManager) Remove() {
 	if t.installed {
 		_, _, _ = procShellNotifyIconW.Call(nimDelete, uintptr(unsafe.Pointer(&t.nid)))
 		t.installed = false
+	}
+}
+
+// Unsubclass restores the original window procedure before final window destruction.
+func (t *TrayManager) Unsubclass() {
+	if t.prevWndProc != 0 && t.hwnd != 0 {
+		setWindowProcSubclass(t.hwnd, t.prevWndProc)
+		t.prevWndProc = 0
 	}
 }
 

@@ -154,7 +154,58 @@ const I18N = {
     set_lang_title: 'Interface Language',
     set_lang_sub: 'Switch between English and Persian (فارسی)',
     set_theme_title: 'Dashboard Theme',
-    set_theme_sub: 'Switch between Dark Obsidian Fire and Light Clean',
+    set_theme_sub: 'Choose a dark Liquid Glass theme synchronized with the 3D Globe',
+    theme_ember: 'Ember Dark',
+    theme_ember_sub: 'Signature Amber',
+    theme_midnight: 'Midnight Obsidian',
+    theme_midnight_sub: 'Indigo Slate',
+    theme_arctic: 'Arctic Glass',
+    theme_arctic_sub: 'Sapphire Cyan',
+    theme_emerald: 'Emerald Pulse',
+    theme_emerald_sub: 'Carbon Teal',
+    filter_favorites: 'Favorites',
+    btn_fastest_server: 'Fastest Server',
+    btn_fastest_scanning: 'Scanning...',
+    set_heading_system: 'System Tray, Startup & Updates',
+    set_minimize_tray_title: 'Minimize to System Tray',
+    set_minimize_tray_sub: 'Keep FYRNOX running in the Windows notification area when closing the window',
+    set_start_windows_title: 'Start with Windows',
+    set_start_windows_sub: 'Launch FYRNOX automatically at sign-in (starts minimized when Minimize to Tray is enabled)',
+    set_auto_updates_title: 'Auto-check for Updates',
+    set_auto_updates_sub: 'Periodically check GitHub Releases in the background (never downloads or runs files automatically)',
+    btn_check_updates: 'Check for Updates',
+    btn_checking_updates: 'Checking...',
+    btn_view_release: 'View Release',
+    update_available_tpl: 'FYRNOX v{ver} is available on GitHub.',
+    update_up_to_date: 'You are on the latest version.',
+    update_offline: 'Update check unavailable (offline or unreachable).',
+    update_rate_limited: 'GitHub API rate limit reached. Try again later.',
+    fav_add: 'Pin server to Favorites',
+    fav_remove: 'Remove from Favorites',
+    fav_empty: 'No favorite servers pinned yet. Click the star icon on any server.',
+    fastest_none: 'No reachable server responded to the latency sweep.',
+    fastest_picked_tpl: 'Selected fastest server: {name} ({ms} ms)',
+    badge_exit_ip: 'Exit IP',
+    ks_status_off: 'Inactive',
+    ks_status_wfp: 'WFP Dynamic (Fail-Safe)',
+    ks_requires_tun: 'Kill Switch requires Wintun TUN mode and is disabled in System Proxy mode.',
+    set_killswitch_title: 'Active Kill Switch (Wintun TUN Only)',
+    set_killswitch_sub: 'Uses a fail-safe dynamic WFP session (auto-purged on crash or exit so internet is never locked out). Only available in Wintun TUN mode.',
+    diag_usage_title: 'Usage Analytics & Connection History',
+    diag_usage_sub: 'Local download/upload totals and recent VPN sessions stored only on this device',
+    btn_clear_history: 'Clear History',
+    confirm_clear_history: 'Clear all recorded recent connection sessions? Daily and monthly allowance totals will be preserved.',
+    usage_today_down: 'Today Download',
+    usage_today_up: 'Today Upload',
+    usage_month_down: 'This Month Download',
+    usage_month_up: 'This Month Upload',
+    hist_col_server: 'Server',
+    hist_col_mode: 'Mode',
+    hist_col_started: 'Started',
+    hist_col_duration: 'Duration',
+    hist_col_status: 'Status',
+    hist_empty: 'No connection sessions recorded yet.',
+    exit_checking: 'Checking...',
     set_heading_account: 'Mozilla Account & Subscription',
     set_heading_about: 'About FYRNOX for Windows',
     about_desc: 'High-performance subscription-free desktop VPN client powered by Fastly MASQUE and Mozilla Guardian.',
@@ -358,7 +409,58 @@ const I18N = {
     set_lang_title: 'زبان برنامه',
     set_lang_sub: 'تغییر زبان بین انگلیسی و فارسی',
     set_theme_title: 'تم ظاهری',
-    set_theme_sub: 'تغییر بین تم تاریک آتشی و تم روشن',
+    set_theme_sub: 'انتخاب تم تیره شیشه‌ای هماهنگ با کره سه‌بعدی',
+    theme_ember: 'امبر تیره',
+    theme_ember_sub: 'کهربایی کلاسیک',
+    theme_midnight: 'میدنایت آبسیدین',
+    theme_midnight_sub: 'نیلی و خاکستری',
+    theme_arctic: 'آرکتیک گلس',
+    theme_arctic_sub: 'یاقوتی و فیروزه‌ای',
+    theme_emerald: 'امرالد پالس',
+    theme_emerald_sub: 'کربن و زمردی',
+    filter_favorites: 'علاقه‌مندی‌ها',
+    btn_fastest_server: 'سریع‌ترین سرور',
+    btn_fastest_scanning: 'در حال بررسی...',
+    set_heading_system: 'سینی سیستم، اجرای خودکار و به‌روزرسانی',
+    set_minimize_tray_title: 'کوچک‌کردن در سینی سیستم',
+    set_minimize_tray_sub: 'هنگام بستن پنجره، FYRNOX در کنار ساعت ویندوز فعال بماند',
+    set_start_windows_title: 'اجرای خودکار با ویندوز',
+    set_start_windows_sub: 'اجرای خودکار برنامه هنگام ورود به ویندوز (در حالت سینی سیستم، به‌صورت مخفی اجرا می‌شود)',
+    set_auto_updates_title: 'بررسی خودکار به‌روزرسانی',
+    set_auto_updates_sub: 'بررسی دوره‌ای GitHub Releases در پس‌زمینه (بدون دانلود یا اجرای خودکار فایل‌ها)',
+    btn_check_updates: 'بررسی به‌روزرسانی',
+    btn_checking_updates: 'در حال بررسی...',
+    btn_view_release: 'مشاهده نسخه جدید',
+    update_available_tpl: 'نسخه جدید FYRNOX v{ver} در GitHub منتشر شده است.',
+    update_up_to_date: 'شما از آخرین نسخه استفاده می‌کنید.',
+    update_offline: 'بررسی به‌روزرسانی در دسترس نیست (آفلاین یا عدم دسترسی).',
+    update_rate_limited: 'محدودیت نرخ درخواست GitHub؛ بعداً دوباره تلاش کنید.',
+    fav_add: 'افزودن به علاقه‌مندی‌ها',
+    fav_remove: 'حذف از علاقه‌مندی‌ها',
+    fav_empty: 'هنوز سروری به علاقه‌مندی‌ها اضافه نشده است. روی آیکون ستاره کلیک کنید.',
+    fastest_none: 'هیچ سروری به تست تاخیر پاسخ نداد.',
+    fastest_picked_tpl: 'سریع‌ترین سرور انتخاب شد: {name} ({ms} ms)',
+    badge_exit_ip: 'آی‌پی خروجی',
+    ks_status_off: 'غیرفعال',
+    ks_status_wfp: 'WFP پویا (ایمن در کرش)',
+    ks_requires_tun: 'کیل‌سوئیچ نیازمند حالت Wintun TUN است و در حالت پروکسی سیستم غیرفعال می‌باشد.',
+    set_killswitch_title: 'کیل‌سوئیچ فعال (فقط Wintun TUN)',
+    set_killswitch_sub: 'از نشست پویای WFP استفاده می‌کند (در صورت کرش یا خروج، خودکار پاک می‌شود تا اینترنت قفل نماند). فقط در حالت Wintun TUN در دسترس است.',
+    diag_usage_title: 'آمار مصرف و تاریخچه اتصالات',
+    diag_usage_sub: 'مجموع دانلود/آپلود محلی و نشست‌های اخیر VPN فقط روی همین دستگاه',
+    btn_clear_history: 'پاک کردن تاریخچه',
+    confirm_clear_history: 'تمام نشست‌های اخیر پاک شوند؟ آمار روزانه و ماهانه مصرف حفظ خواهد شد.',
+    usage_today_down: 'دانلود امروز',
+    usage_today_up: 'آپلود امروز',
+    usage_month_down: 'دانلود این ماه',
+    usage_month_up: 'آپلود این ماه',
+    hist_col_server: 'سرور',
+    hist_col_mode: 'حالت',
+    hist_col_started: 'شروع',
+    hist_col_duration: 'مدت',
+    hist_col_status: 'وضعیت',
+    hist_empty: 'هنوز هیچ نشست اتصالی ثبت نشده است.',
+    exit_checking: 'در حال بررسی...',
     set_heading_account: 'حساب کاربری موزیلا و سهمیه',
     set_heading_about: 'درباره FYRNOX برای ویندوز',
     about_desc: 'کلاینت VPN دسکتاپ پرسرعت و رایگان بر پایه Fastly MASQUE و موزیلا گاردین.',
@@ -423,7 +525,14 @@ let currentStatus = null;
 let allServers = [];
 let activeNav = 'dashboard';
 let currentLang = localStorage.getItem('fyrnox_lang') || 'en';
-let currentTheme = localStorage.getItem('fyrnox_theme') || 'dark';
+const VALID_THEMES = ['ember', 'midnight', 'arctic', 'emerald'];
+function normalizeTheme(theme) {
+  const key = String(theme || '').toLowerCase().trim();
+  return VALID_THEMES.includes(key) ? key : 'ember';
+}
+
+let currentTheme = normalizeTheme(localStorage.getItem('fyrnox_theme'));
+let themeUserSetAt = 0;
 let currentFilter = 'all';
 
 let connectionStartTime = null;
@@ -480,6 +589,7 @@ document.addEventListener('DOMContentLoaded', () => {
   fetchServers();
   fetchStatus();
   fetchLogs();
+  fetchUpdateStatus();
 
   // Background log poller if diagnostics is active
   setInterval(() => {
@@ -602,6 +712,7 @@ function switchNav(tab) {
   } else if (tab === 'diagnostics') {
     fetchLogs();
     fetchServiceMatrix();
+    fetchUsageHistory();
   } else if (tab === 'settings') {
     fetchLANShareStatus();
     loadSplitTunnelView();
@@ -730,11 +841,16 @@ function updateTelemetrySparklines() {
   const pLoss = document.getElementById('sparkline-loss');
   const pSess = document.getElementById('sparkline-session');
 
-  if (pDown) pDown.setAttribute('d', generateSparklinePath(sparkData.down, 6, 14));
-  if (pUp) pUp.setAttribute('d', generateSparklinePath(sparkData.up, 4, 10));
-  if (pLat) pLat.setAttribute('d', generateSparklinePath(sparkData.latency, 35, 50));
-  if (pLoss) pLoss.setAttribute('d', generateSparklinePath(sparkData.loss, 0, 5));
-  if (pSess) pSess.setAttribute('d', generateSparklinePath(sparkData.session, 0, 20));
+  const autoMax = (arr, floor) => {
+    const peak = Math.max(0, ...(arr || []).map(v => (typeof v === 'number' && isFinite(v) ? v : 0)));
+    return peak > 0 ? Math.max(floor, peak * 1.15) : floor;
+  };
+
+  if (pDown) pDown.setAttribute('d', generateSparklinePath(sparkData.down, 0, autoMax(sparkData.down, 1.0)));
+  if (pUp) pUp.setAttribute('d', generateSparklinePath(sparkData.up, 0, autoMax(sparkData.up, 1.0)));
+  if (pLat) pLat.setAttribute('d', generateSparklinePath(sparkData.latency, 0, autoMax(sparkData.latency, 50)));
+  if (pLoss) pLoss.setAttribute('d', generateSparklinePath(sparkData.loss, 0, autoMax(sparkData.loss, 5)));
+  if (pSess) pSess.setAttribute('d', generateSparklinePath(sparkData.session, 0, autoMax(sparkData.session, 15)));
 }
 
 function updateUI(status) {
@@ -763,11 +879,29 @@ function updateUI(status) {
     topbarText.textContent = (I18N[currentLang] && I18N[currentLang][state]) || state.toUpperCase();
   }
 
-  // Titlebar Status Text
+  // Titlebar Status Pill & Text
+  const titlebarPill = document.getElementById('titlebar-status-pill');
   const titlebarStatus = document.getElementById('titlebar-status-text');
+  if (titlebarPill) {
+    titlebarPill.className = `titlebar-status-pill ${state}`;
+  }
   if (titlebarStatus) {
-    titlebarStatus.textContent = state.toUpperCase();
+    titlebarStatus.textContent = (I18N[currentLang] && I18N[currentLang][state]) || state.toUpperCase();
     titlebarStatus.className = `titlebar-status-text ${state}`;
+  }
+
+  // Dynamic Version Label in About Card
+  const aboutVer = document.getElementById('about-version-label');
+  if (aboutVer && status.version) {
+    aboutVer.textContent = `FYRNOX Desktop v${status.version}`;
+  }
+
+  // Sync theme from backend settings (avoid flicker right after a manual switch)
+  if (status.settings && status.settings.theme && (Date.now() - themeUserSetAt > 1500)) {
+    const backendTheme = normalizeTheme(status.settings.theme);
+    if (backendTheme !== currentTheme) {
+      applyTheme(backendTheme, false);
+    }
   }
 
   // 3. Topbar Route
@@ -1100,7 +1234,34 @@ function updateUI(status) {
     window.fyrnoxTrafficGraph.update(downSpeed, upSpeed, isConnected);
   }
 
-  // Floating Exit Location Badge Latency
+  // Floating Exit Location Badge IP & Latency (never shows ISP IP)
+  const badgeExitIP = document.getElementById('badge-exit-ip');
+  const diagExitIP = document.getElementById('diag-live-exit-ip');
+  if (badgeExitIP || diagExitIP) {
+    let ipText = '—';
+    if (isConnected) {
+      if (status.exit_ip) {
+        ipText = status.exit_ip;
+      } else if (status.exit_status === 'checking') {
+        ipText = (I18N[currentLang] && I18N[currentLang].exit_checking) || 'Checking...';
+      }
+    }
+    if (badgeExitIP) badgeExitIP.textContent = ipText;
+    if (diagExitIP) {
+      const geo = [status.exit_city, status.exit_country].filter(Boolean).join(', ');
+      diagExitIP.textContent = (isConnected && status.exit_ip && geo) ? `${status.exit_ip} (${geo})` : ipText;
+    }
+  }
+  if (isConnected && (status.exit_city || status.exit_country)) {
+    const bCity = document.getElementById('badge-city');
+    if (bCity) {
+      const parts = [];
+      if (status.exit_city) parts.push(status.exit_city.toUpperCase());
+      if (status.exit_country) parts.push(status.exit_country.toUpperCase());
+      if (parts.length > 0) bCity.textContent = parts.join(', ');
+    }
+  }
+
   const badgeLat = document.getElementById('badge-latency');
   if (badgeLat) {
     const ms = isConnected
@@ -1338,10 +1499,32 @@ function updateUI(status) {
   const setBypassRules = document.getElementById('setting-bypass-rules');
   const setKillSwitch = document.getElementById('setting-kill-switch');
   const setAutoRec = document.getElementById('setting-auto-reconnect');
+  const setMinTray = document.getElementById('setting-minimize-tray');
+  const setStartWin = document.getElementById('setting-start-windows');
+  const setAutoUpd = document.getElementById('setting-auto-updates');
 
   if (status.settings) {
-    if (setKillSwitch) setKillSwitch.checked = !!status.settings.kill_switch;
+    const tunEnabled = !!status.settings.enable_tun_mode;
+    if (setKillSwitch) {
+      setKillSwitch.disabled = !tunEnabled;
+      setKillSwitch.checked = tunEnabled && !!status.settings.kill_switch;
+    }
+    const ksRow = document.getElementById('killswitch-settings-row');
+    const ksNote = document.getElementById('killswitch-mode-note');
+    const ksBadge = document.getElementById('killswitch-status-badge');
+    if (ksRow) ksRow.classList.toggle('ks-disabled', !tunEnabled);
+    if (ksNote) ksNote.style.display = tunEnabled ? 'none' : 'block';
+    if (ksBadge) {
+      const ksOn = !!status.kill_switch_active;
+      ksBadge.className = ksOn ? 'killswitch-status-badge active' : 'killswitch-status-badge off';
+      ksBadge.textContent = ksOn
+        ? ((I18N[currentLang] && I18N[currentLang].ks_status_wfp) || 'WFP Dynamic (Fail-Safe)')
+        : ((I18N[currentLang] && I18N[currentLang].ks_status_off) || 'Inactive');
+    }
     if (setAutoRec) setAutoRec.checked = status.settings.auto_reconnect !== false;
+    if (setMinTray) setMinTray.checked = !!status.settings.minimize_to_tray;
+    if (setStartWin) setStartWin.checked = !!status.settings.start_with_windows;
+    if (setAutoUpd) setAutoUpd.checked = status.settings.auto_check_updates !== false;
   }
   const setUserEmail = document.getElementById('settings-user-email');
   const setAuthBtn = document.getElementById('settings-auth-btn');
@@ -1487,8 +1670,8 @@ function updateUI(status) {
       hudAction.title = isConnected ? 'Disconnect' : 'Connect';
     }
     if (status.traffic) {
-      if (hudDown) hudDown.textContent = `↓ ${status.traffic.down_speed_human || '0 KB/s'}`;
-      if (hudUp) hudUp.textContent = `↑ ${status.traffic.up_speed_human || '0 KB/s'}`;
+      if (hudDown) hudDown.textContent = `↓ ${status.traffic.speed_down_human || '0 B/s'}`;
+      if (hudUp) hudUp.textContent = `↑ ${status.traffic.speed_up_human || '0 B/s'}`;
     }
     if (hudPing) {
       if (isConnected && status.exit_latency > 0) {
@@ -1689,7 +1872,7 @@ async function fetchServers() {
 
 function setLocFilter(filter) {
   currentFilter = filter;
-  ['all', 'pop', 'anycast', 'europe', 'americas', 'asia'].forEach(f => {
+  ['all', 'favorites', 'pop', 'anycast', 'europe', 'americas', 'asia'].forEach(f => {
     const chip = document.getElementById(`chip-${f}`);
     if (chip) {
       if (f === filter) chip.classList.add('active');
@@ -1697,6 +1880,13 @@ function setLocFilter(filter) {
     }
   });
   filterServers(document.getElementById('server-search-input')?.value || '');
+}
+
+function getFavoriteSet() {
+  const list = (currentStatus && currentStatus.settings && Array.isArray(currentStatus.settings.favorite_servers))
+    ? currentStatus.settings.favorite_servers
+    : [];
+  return new Set(list.map(h => String(h || '').toLowerCase()));
 }
 
 function filterServers(query) {
@@ -1709,7 +1899,10 @@ function filterServers(query) {
   let list = allServers || [];
 
   // Filter chips
-  if (currentFilter === 'pop') {
+  if (currentFilter === 'favorites') {
+    const favs = getFavoriteSet();
+    list = list.filter(s => favs.has(String(s.hostname || '').toLowerCase()));
+  } else if (currentFilter === 'pop') {
     list = list.filter(s => !s.is_anycast);
   } else if (currentFilter === 'anycast') {
     list = list.filter(s => s.is_anycast);
@@ -1750,16 +1943,24 @@ function renderServerList(servers) {
 
   if (!servers || servers.length === 0) {
     if (pinnedRecContainer) pinnedRecContainer.style.display = 'none';
+    const emptyMsg = currentFilter === 'favorites'
+      ? ((I18N[currentLang] && I18N[currentLang].fav_empty) || 'No favorite servers pinned yet. Click the star icon on any server.')
+      : 'No server locations match your search criteria.';
     container.innerHTML = `
       <div style="text-align: center; color: var(--text-muted); padding: 48px 0; font-size: 0.9rem;">
-        No server locations match your search criteria.
+        ${escapeHtml(emptyMsg)}
       </div>
     `;
     return;
   }
 
-  // Sort lowest latency first, then unmeasured
+  const favSet = getFavoriteSet();
+
+  // Sort favorites to top, then lowest latency first, then unmeasured
   const sorted = [...servers].sort((a, b) => {
+    const fa = favSet.has(String(a.hostname || '').toLowerCase()) ? 0 : 1;
+    const fb = favSet.has(String(b.hostname || '').toLowerCase()) ? 0 : 1;
+    if (fa !== fb) return fa - fb;
     if (a.ping_ms > 0 && b.ping_ms > 0) return a.ping_ms - b.ping_ms;
     if (a.ping_ms > 0) return -1;
     if (b.ping_ms > 0) return 1;
@@ -1767,10 +1968,11 @@ function renderServerList(servers) {
   });
 
   const selectedHost = currentStatus && currentStatus.server ? currentStatus.server.hostname : '';
-  const fastestHost = sorted.length > 0 && sorted[0].ping_ms > 0 ? sorted[0].hostname : null;
+  const latencySorted = [...servers].filter(s => s.ping_ms > 0).sort((a, b) => a.ping_ms - b.ping_ms);
+  const fastestHost = latencySorted.length > 0 ? latencySorted[0].hostname : null;
 
-  // Identify recommended server (explicit is_recommended or lowest latency or first entry)
-  const recServer = sorted.find(s => s.is_recommended) || sorted[0];
+  // Identify recommended server (explicit is_recommended or lowest verified latency or first entry)
+  const recServer = sorted.find(s => s.is_recommended) || latencySorted[0] || sorted[0];
 
   if (pinnedRecContainer && recServer) {
     pinnedRecContainer.style.display = 'flex';
@@ -1880,10 +2082,18 @@ function renderServerList(servers) {
       }
     }
 
+    const isFav = favSet.has(String(srv.hostname || '').toLowerCase());
+    const favLabel = isFav
+      ? ((I18N[currentLang] && I18N[currentLang].fav_remove) || 'Remove from Favorites')
+      : ((I18N[currentLang] && I18N[currentLang].fav_add) || 'Pin server to Favorites');
+
     return `
-      <div class="server-row-card ${isSelected ? 'selected' : ''}" onclick="selectServer('${srv.hostname}')">
+      <div class="server-row-card ${isSelected ? 'selected' : ''}" onclick="selectServer('${escapeHtml(srv.hostname)}')">
         
         <div class="server-cell-location">
+          <button type="button" class="server-fav-btn ${isFav ? 'active' : ''}" data-fav-host="${escapeHtml(srv.hostname)}" aria-label="${escapeHtml(favLabel)}" aria-pressed="${isFav ? 'true' : 'false'}" title="${escapeHtml(favLabel)}" onclick="event.stopPropagation(); toggleFavoriteServer('${escapeHtml(srv.hostname)}', ${!isFav})">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          </button>
           <span class="server-selection-indicator ${isSelected ? 'selected' : ''}"></span>
           <span class="server-row-flag">${flag}</span>
           <div class="server-loc-names">
@@ -2551,10 +2761,19 @@ function saveSettings() {
   const setIpProto = document.getElementById('setting-ip-protocol');
   const setKillSwitch = document.getElementById('setting-kill-switch');
   const setAutoRec = document.getElementById('setting-auto-reconnect');
+  const setMinTray = document.getElementById('setting-minimize-tray');
+  const setStartWin = document.getElementById('setting-start-windows');
+  const setAutoUpd = document.getElementById('setting-auto-updates');
 
   const cur = (currentStatus && currentStatus.settings) || {};
 
   const payload = {
+    theme: normalizeTheme(cur.theme || currentTheme),
+    minimize_to_tray: setMinTray ? setMinTray.checked : !!cur.minimize_to_tray,
+    start_with_windows: setStartWin ? setStartWin.checked : !!cur.start_with_windows,
+    auto_check_updates: setAutoUpd ? setAutoUpd.checked : (cur.auto_check_updates !== false),
+    favorite_servers: Array.isArray(cur.favorite_servers) ? cur.favorite_servers : [],
+    recent_servers: Array.isArray(cur.recent_servers) ? cur.recent_servers : [],
     kill_switch: setKillSwitch ? setKillSwitch.checked : (cur.kill_switch || false),
     auto_reconnect: setAutoRec ? setAutoRec.checked : (cur.auto_reconnect !== false),
     enable_tun_mode: setTun ? setTun.checked : (cur.enable_tun_mode || false),
@@ -2833,17 +3052,34 @@ function closeModal(id) {
 // ==========================================================================
 // Theme & Language
 // ==========================================================================
-function applyTheme(theme) {
-  currentTheme = theme;
-  document.documentElement.setAttribute('data-theme', theme);
-  localStorage.setItem('fyrnox_theme', theme);
+function applyTheme(theme, syncGlobe = true) {
+  const normalized = normalizeTheme(theme);
+  currentTheme = normalized;
+  document.documentElement.setAttribute('data-theme', normalized);
+  localStorage.setItem('fyrnox_theme', normalized);
 
-  const sel = document.getElementById('setting-theme');
-  if (sel) sel.value = theme;
+  document.querySelectorAll('.theme-swatch-card').forEach(btn => {
+    const isActive = btn.dataset.themeOption === normalized;
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-checked', isActive ? 'true' : 'false');
+  });
+
+  if (syncGlobe && window.fyrnoxGlobe && typeof window.fyrnoxGlobe.setTheme === 'function') {
+    window.fyrnoxGlobe.setTheme(normalized);
+  }
 }
 
-function changeTheme(theme) {
-  applyTheme(theme);
+async function changeTheme(theme) {
+  const normalized = normalizeTheme(theme);
+  themeUserSetAt = Date.now();
+  applyTheme(normalized, true);
+  if (currentStatus && currentStatus.settings) {
+    const payload = { ...currentStatus.settings, theme: normalized };
+    currentStatus.settings.theme = normalized;
+    await saveSettingsPayload(payload);
+  } else {
+    await saveSettingsPayload({ theme: normalized });
+  }
 }
 
 function applyLanguage(lang) {
@@ -3585,3 +3821,301 @@ async function resetSettingsToDefault() {
   }
 }
 window.resetSettingsToDefault = resetSettingsToDefault;
+
+// ==========================================================================
+// v1.3.0 Phase 2 — Favorites, Fastest Server & GitHub Update Checker
+// ==========================================================================
+let latestUpdateStatus = null;
+let isFastestScanning = false;
+
+function showServersNotice(msg, isError = false) {
+  const el = document.getElementById('servers-action-notice');
+  if (!el) return;
+  if (!msg) {
+    el.style.display = 'none';
+    el.textContent = '';
+    el.className = 'servers-action-notice';
+    return;
+  }
+  el.textContent = msg;
+  el.className = isError ? 'servers-action-notice error' : 'servers-action-notice';
+  el.style.display = 'block';
+}
+
+async function toggleFavoriteServer(hostname, favorite) {
+  if (!hostname) return;
+  try {
+    const res = await fetch('/api/servers/favorite', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hostname, favorite: Boolean(favorite) })
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data && data.ok) {
+      if (data.status) {
+        currentStatus = data.status;
+      } else if (currentStatus && currentStatus.settings && Array.isArray(data.favorite_servers)) {
+        currentStatus.settings.favorite_servers = data.favorite_servers;
+      }
+      filterServers(document.getElementById('server-search-input')?.value || '');
+    }
+  } catch (err) {
+    console.error('Failed to toggle favorite:', err);
+  }
+}
+
+async function selectFastestServer() {
+  if (isFastestScanning) return;
+  isFastestScanning = true;
+  const btn = document.getElementById('btn-fastest-server');
+  const lbl = document.getElementById('btn-fastest-server-label');
+  const origText = lbl ? lbl.textContent : 'Fastest Server';
+  if (btn) btn.disabled = true;
+  if (lbl) lbl.textContent = (I18N[currentLang] && I18N[currentLang].btn_fastest_scanning) || 'Scanning...';
+  showServersNotice('', false);
+
+  try {
+    const res = await fetch('/api/servers/fastest', { method: 'POST' });
+    const data = await res.json();
+    if (Array.isArray(data.servers) && data.servers.length > 0) {
+      allServers = data.servers;
+    }
+    if (data.ok && data.server) {
+      if (data.status) updateUI(data.status);
+      filterServers(document.getElementById('server-search-input')?.value || '');
+      const tpl = (I18N[currentLang] && I18N[currentLang].fastest_picked_tpl) || 'Selected fastest server: {name} ({ms} ms)';
+      const name = data.server.city_name ? `${data.server.country_name} • ${data.server.city_name}` : data.server.country_name;
+      showServersNotice(tpl.replace('{name}', name).replace('{ms}', String(data.ping_ms || data.server.ping_ms)), false);
+    } else {
+      const msg = (data && data.error) || (I18N[currentLang] && I18N[currentLang].fastest_none) || 'No reachable server responded to the latency sweep.';
+      showServersNotice(msg, true);
+    }
+  } catch (err) {
+    const msg = (I18N[currentLang] && I18N[currentLang].fastest_none) || 'No reachable server responded to the latency sweep.';
+    showServersNotice(msg, true);
+  } finally {
+    isFastestScanning = false;
+    if (btn) btn.disabled = false;
+    if (lbl) lbl.textContent = (I18N[currentLang] && I18N[currentLang].btn_fastest_server) || origText;
+  }
+}
+
+function renderUpdateStatus(st) {
+  latestUpdateStatus = st;
+  const textEl = document.getElementById('update-status-text');
+  const banner = document.getElementById('update-banner');
+  const bannerText = document.getElementById('update-banner-text');
+  const t = (I18N[currentLang]) || I18N.en;
+
+  if (!st) return;
+
+  let msg = '';
+  if (st.state === 'available' && st.latest_version) {
+    msg = (t.update_available_tpl || 'FYRNOX v{ver} is available on GitHub.').replace('{ver}', st.latest_version);
+  } else if (st.state === 'up_to_date') {
+    msg = t.update_up_to_date || 'You are on the latest version.';
+  } else if (st.state === 'offline') {
+    msg = t.update_offline || 'Update check unavailable (offline or unreachable).';
+  } else if (st.state === 'rate_limited') {
+    msg = t.update_rate_limited || 'GitHub API rate limit reached. Try again later.';
+  } else if (st.state === 'checking') {
+    msg = t.btn_checking_updates || 'Checking...';
+  } else if (st.message) {
+    msg = st.message;
+  }
+
+  if (textEl) {
+    textEl.textContent = msg;
+    textEl.className = `update-status-text ${st.state || 'idle'}`;
+  }
+
+  if (banner && bannerText) {
+    const dismissed = sessionStorage.getItem('fyrnox_dismissed_update') || '';
+    if (st.update_available && st.latest_version && st.release_url && dismissed !== st.latest_version) {
+      bannerText.textContent = msg;
+      banner.style.display = 'flex';
+    } else {
+      banner.style.display = 'none';
+    }
+  }
+}
+
+async function fetchUpdateStatus() {
+  try {
+    const res = await fetch('/api/update/status');
+    if (res.ok) {
+      renderUpdateStatus(await res.json());
+    }
+  } catch (_) {}
+}
+
+async function checkForUpdatesManual() {
+  const btn = document.getElementById('btn-check-updates');
+  const t = (I18N[currentLang]) || I18N.en;
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = t.btn_checking_updates || 'Checking...';
+  }
+  renderUpdateStatus({ state: 'checking' });
+  try {
+    const res = await fetch('/api/update/check', { method: 'POST' });
+    if (res.ok) {
+      renderUpdateStatus(await res.json());
+    } else {
+      renderUpdateStatus({ state: 'offline' });
+    }
+  } catch (_) {
+    renderUpdateStatus({ state: 'offline' });
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = t.btn_check_updates || 'Check for Updates';
+    }
+  }
+}
+
+async function openUpdateRelease() {
+  if (!latestUpdateStatus || !latestUpdateStatus.release_url) return;
+  try {
+    await fetch('/api/update/open', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: latestUpdateStatus.release_url })
+    });
+  } catch (err) {
+    console.error('Failed to open release page:', err);
+  }
+}
+
+function dismissUpdateBanner() {
+  const banner = document.getElementById('update-banner');
+  if (banner) banner.style.display = 'none';
+  if (latestUpdateStatus && latestUpdateStatus.latest_version) {
+    sessionStorage.setItem('fyrnox_dismissed_update', latestUpdateStatus.latest_version);
+  }
+}
+
+window.toggleFavoriteServer = toggleFavoriteServer;
+window.selectFastestServer = selectFastestServer;
+window.fetchUpdateStatus = fetchUpdateStatus;
+window.checkForUpdatesManual = checkForUpdatesManual;
+window.renderUpdateStatus = renderUpdateStatus;
+window.openUpdateRelease = openUpdateRelease;
+window.dismissUpdateBanner = dismissUpdateBanner;
+
+// ==========================================================================
+// v1.3.0 PHASE 3 — Usage Analytics & Connection Session History
+// ==========================================================================
+function formatSessionDuration(sec) {
+  const s = Math.max(0, Math.floor(sec || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  return [h, m, r].map(v => String(v).padStart(2, '0')).join(':');
+}
+
+function renderUsage7DayChart(daily) {
+  const svg = document.getElementById('usage-7day-chart');
+  if (!svg) return;
+  const map = new Map();
+  (daily || []).forEach(d => map.set(d.date, d));
+
+  const days = [];
+  const now = new Date();
+  for (let i = 6; i >= 0; i--) {
+    const dt = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i));
+    const key = dt.toISOString().slice(0, 10);
+    const label = key.slice(5);
+    const entry = map.get(key) || { bytes_down: 0, bytes_up: 0 };
+    days.push({ key, label, down: entry.bytes_down || 0, up: entry.bytes_up || 0 });
+  }
+
+  const maxTotal = Math.max(1024, ...days.map(d => d.down + d.up));
+  const colW = 420 / 7;
+  const chartH = 72;
+  const barW = 24;
+
+  svg.innerHTML = days.map((d, i) => {
+    const x = i * colW + (colW - barW) / 2;
+    const hDown = Math.round((d.down / maxTotal) * chartH);
+    const hUp = Math.round((d.up / maxTotal) * chartH);
+    const yDown = chartH - hDown;
+    const yUp = Math.max(0, yDown - hUp);
+    return `
+      <g>
+        <rect x="${x}" y="0" width="${barW}" height="${chartH}" rx="4" fill="rgba(255,255,255,0.03)"></rect>
+        ${hDown > 0 ? `<rect x="${x}" y="${yDown}" width="${barW}" height="${hDown}" rx="3" fill="var(--spark-down)"></rect>` : ''}
+        ${hUp > 0 ? `<rect x="${x}" y="${yUp}" width="${barW}" height="${hUp}" rx="3" fill="var(--spark-up)"></rect>` : ''}
+        <text x="${x + barW / 2}" y="90" text-anchor="middle" font-size="9.5" fill="var(--text-secondary)">${escapeHtml(d.label)}</text>
+      </g>
+    `;
+  }).join('');
+}
+
+function renderUsageHistory(data) {
+  if (!data) return;
+  const td = document.getElementById('usage-today-down');
+  const tu = document.getElementById('usage-today-up');
+  const md = document.getElementById('usage-month-down');
+  const mu = document.getElementById('usage-month-up');
+  if (td) td.textContent = formatTrafficBytes(data.today_down || 0);
+  if (tu) tu.textContent = formatTrafficBytes(data.today_up || 0);
+  if (md) md.textContent = formatTrafficBytes(data.month_down || 0);
+  if (mu) mu.textContent = formatTrafficBytes(data.month_up || 0);
+
+  renderUsage7DayChart(data.daily || []);
+
+  const tbody = document.getElementById('sessions-history-tbody');
+  if (!tbody) return;
+  const sessions = Array.isArray(data.sessions) ? data.sessions : [];
+  if (sessions.length === 0) {
+    const emptyTxt = (I18N[currentLang] && I18N[currentLang].hist_empty) || 'No connection sessions recorded yet.';
+    tbody.innerHTML = `<tr><td colspan="7" class="sessions-empty">${escapeHtml(emptyTxt)}</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = sessions.map(s => {
+    let startTxt = s.started_at || '—';
+    try {
+      const dt = new Date(s.started_at);
+      if (!isNaN(dt.getTime())) startTxt = dt.toLocaleString(currentLang === 'fa' ? 'fa-IR' : 'en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    } catch (_) {}
+    const statusCls = escapeHtml(String(s.end_status || 'disconnected').toLowerCase());
+    return `
+      <tr>
+        <td>${escapeHtml(s.server_name || s.server_host || '—')}</td>
+        <td>${escapeHtml(s.routing_mode || '—')}</td>
+        <td class="font-mono">${escapeHtml(startTxt)}</td>
+        <td class="font-mono">${formatSessionDuration(s.duration_sec)}</td>
+        <td class="font-mono">${formatTrafficBytes(s.bytes_down || 0)}</td>
+        <td class="font-mono">${formatTrafficBytes(s.bytes_up || 0)}</td>
+        <td><span class="sess-status-badge ${statusCls}">${escapeHtml(s.end_status || 'disconnected')}</span></td>
+      </tr>
+    `;
+  }).join('');
+}
+
+async function fetchUsageHistory() {
+  try {
+    const res = await fetch('/api/history');
+    if (res.ok) renderUsageHistory(await res.json());
+  } catch (_) {}
+}
+
+async function clearUsageHistory(skipConfirm = false) {
+  const promptTxt = (I18N[currentLang] && I18N[currentLang].confirm_clear_history) || 'Clear all recorded recent connection sessions? Daily and monthly allowance totals will be preserved.';
+  if (!skipConfirm && typeof window.confirm === 'function' && !window.confirm(promptTxt)) return;
+  try {
+    const res = await fetch('/api/history/clear', { method: 'POST' });
+    if (res.ok) {
+      const data = await res.json();
+      if (data && data.history) renderUsageHistory(data.history);
+    }
+  } catch (err) {
+    console.error('Failed to clear history:', err);
+  }
+}
+
+window.fetchUsageHistory = fetchUsageHistory;
+window.clearUsageHistory = clearUsageHistory;

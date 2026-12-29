@@ -91,8 +91,12 @@ func main() {
 		_ = os.Remove(startMenuShortcut)
 	}
 
-	// 5. Remove Windows Uninstall Registry entries
+	// 5. Remove Windows Uninstall & Auto-Start Registry entries
 	_ = registry.DeleteKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Uninstall\Fyrnox`)
+	if runKey, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Run`, registry.SET_VALUE); err == nil {
+		_ = removeAutoStartFromStore(runKey)
+		_ = runKey.Close()
+	}
 
 	// 6. Get executable directory
 	exePath, err := os.Executable()

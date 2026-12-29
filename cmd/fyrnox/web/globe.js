@@ -144,6 +144,82 @@
     return new THREE.CanvasTexture(canvas);
   }
 
+  const THEME_PALETTES = {
+    ember: {
+      dots: [0xFFCC66, 0xEEA050, 0xD97732, 0x4B6E88, 0x243545],
+      orbits: [0x83AFCB, 0xD9954B, 0x5FA3C9],
+      grid: 0x83AFCB,
+      rimPrimary: 0xD9954B,
+      rimSecondary: 0x83AFCB,
+      borderDefault: 0x3D6482,
+      borderActive: 0xFF7A00,
+      arcIdle: 0x83AFCB,
+      arcConnecting: 0xFF9E3D,
+      arcConnected: 0xD9954B,
+      arcError: 0xEF4444,
+      photon: 0xF2BA7E,
+      originHalo: 0x83AFCB,
+      destPin: 0xFF7A00,
+      destRing: 0xFF9E3D
+    },
+    midnight: {
+      dots: [0xC7D2FE, 0x818CF8, 0x6366F1, 0x475569, 0x1E293B],
+      orbits: [0x94A3B8, 0x818CF8, 0x6366F1],
+      grid: 0x94A3B8,
+      rimPrimary: 0x818CF8,
+      rimSecondary: 0x64748B,
+      borderDefault: 0x475569,
+      borderActive: 0xA5B4FC,
+      arcIdle: 0x64748B,
+      arcConnecting: 0xA5B4FC,
+      arcConnected: 0x818CF8,
+      arcError: 0xEF4444,
+      photon: 0xE0E7FF,
+      originHalo: 0x94A3B8,
+      destPin: 0x818CF8,
+      destRing: 0xA5B4FC
+    },
+    arctic: {
+      dots: [0xBAE6FD, 0x38BDF8, 0x0EA5E9, 0x336688, 0x173247],
+      orbits: [0x7DD3FC, 0x38BDF8, 0x06B6D4],
+      grid: 0x7DD3FC,
+      rimPrimary: 0x38BDF8,
+      rimSecondary: 0x06B6D4,
+      borderDefault: 0x2F5F7D,
+      borderActive: 0x67E8F9,
+      arcIdle: 0x3B7A9E,
+      arcConnecting: 0x67E8F9,
+      arcConnected: 0x38BDF8,
+      arcError: 0xEF4444,
+      photon: 0xE0F2FE,
+      originHalo: 0x7DD3FC,
+      destPin: 0x06B6D4,
+      destRing: 0x67E8F9
+    },
+    emerald: {
+      dots: [0xA7F3D0, 0x34D399, 0x10B981, 0x2C6E63, 0x163832],
+      orbits: [0x2DD4BF, 0x34D399, 0x10B981],
+      grid: 0x5EEAD4,
+      rimPrimary: 0x34D399,
+      rimSecondary: 0x2DD4BF,
+      borderDefault: 0x2C6E63,
+      borderActive: 0x6EE7B7,
+      arcIdle: 0x3E7C72,
+      arcConnecting: 0x6EE7B7,
+      arcConnected: 0x34D399,
+      arcError: 0xEF4444,
+      photon: 0xD1FAE5,
+      originHalo: 0x2DD4BF,
+      destPin: 0x10B981,
+      destRing: 0x6EE7B7
+    }
+  };
+
+  function resolvePaletteKey(themeId) {
+    const key = String(themeId || '').toLowerCase().trim();
+    return THEME_PALETTES[key] ? key : 'ember';
+  }
+
   class FyrnoxGlobe {
     constructor(containerId) {
       this.container = document.getElementById(containerId);
@@ -155,6 +231,21 @@
       this.radius = 60;
       this.isInteracting = false;
       this.previousMousePosition = { x: 0, y: 0 };
+
+      this.currentTheme = resolvePaletteKey(document.documentElement.getAttribute('data-theme'));
+      this.palette = THEME_PALETTES[this.currentTheme];
+      this.reducedMotion = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      this.orbitalLines = [];
+      this.orbitalNodes = [];
+      this.particleColorKinds = [];
+      this.particleGeo = null;
+      this.gridMat = null;
+      this.atmosphereMat = null;
+      this.destBeaconMesh = null;
+      this.destPinMesh = null;
+      this.originHaloMesh = null;
+      this.arcTubeMesh = null;
+      this.photon = null;
 
       // Stationary State Machine: strictly finite transitions on events, zero idle drift
       this.isTransitioning = false;
@@ -243,22 +334,88 @@
         false
       );
 
-      // 10. Start Render Loop
+      // 10. Observe document data-theme changes for instant synchronization
+      if (window.MutationObserver) {
+        this.themeObserver = new MutationObserver(() => {
+          const next = document.documentElement.getAttribute('data-theme');
+          if (next && resolvePaletteKey(next) !== this.currentTheme) {
+            this.setTheme(next);
+          }
+        });
+        this.themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+      }
+
+      // 11. Start Render Loop
       this.clock = new THREE.Clock();
       this.animate = this.animate.bind(this);
       requestAnimationFrame(this.animate);
     }
 
+    getArcColorForState() {
+      const p = this.palette;
+      if (this.connectionState === 'connected') return p.arcConnected;
+      if (this.connectionState === 'connecting' || this.connectionState === 'reconnecting') return p.arcConnecting;
+      if (this.connectionState === 'error') return p.arcError;
+      return p.arcIdle;
+    }
+
+    setTheme(themeId) {
+      const key = resolvePaletteKey(themeId);
+      this.currentTheme = key;
+      const p = THEME_PALETTES[key];
+      this.palette = p;
+
+      if (this.atmosphereMat && this.atmosphereMat.uniforms) {
+        this.atmosphereMat.uniforms.uPrimary.value.setHex(p.rimPrimary);
+        this.atmosphereMat.uniforms.uSecondary.value.setHex(p.rimSecondary);
+      }
+      if (this.gridMat) {
+        this.gridMat.color.setHex(p.grid);
+      }
+      this.orbitalLines.forEach((line, idx) => {
+        if (line && line.material) line.material.color.setHex(p.orbits[idx % p.orbits.length]);
+      });
+      this.orbitalNodes.forEach((item) => {
+        if (item.mesh && item.mesh.material) item.mesh.material.color.setHex(p.orbits[item.orbitIdx % p.orbits.length]);
+      });
+      if (this.defaultBorderMat) this.defaultBorderMat.color.setHex(p.borderDefault);
+      if (this.activeBorderMat) this.activeBorderMat.color.setHex(p.borderActive);
+
+      if (this.particleGeo && this.particleColorKinds.length > 0) {
+        const attr = this.particleGeo.getAttribute('color');
+        if (attr) {
+          const tmp = new THREE.Color();
+          const dotColors = p.dots.map(hex => tmp.setHex(hex).clone());
+          for (let i = 0; i < this.particleColorKinds.length; i++) {
+            const c = dotColors[this.particleColorKinds[i]] || dotColors[0];
+            attr.setXYZ(i, c.r, c.g, c.b);
+          }
+          attr.needsUpdate = true;
+        }
+      }
+
+      if (this.arcTubeMesh && this.arcTubeMesh.material) {
+        this.arcTubeMesh.material.color.setHex(this.getArcColorForState());
+      }
+      if (this.photon && this.photon.material) this.photon.material.color.setHex(p.photon);
+      if (this.originHaloMesh && this.originHaloMesh.material) this.originHaloMesh.material.color.setHex(p.originHalo);
+      if (this.destPinMesh && this.destPinMesh.material) this.destPinMesh.material.color.setHex(p.destPin);
+      if (this.destRing && this.destRing.material) this.destRing.material.color.setHex(p.destRing);
+      if (this.destBeaconMesh && this.destBeaconMesh.material) this.destBeaconMesh.material.color.setHex(p.destRing);
+    }
+
     createGridRings() {
       const gridGroup = new THREE.Group();
       const r = this.radius;
+      const p = this.palette;
 
       // Subtle fine meridian circles
       const gridMat = new THREE.LineBasicMaterial({
-        color: 0x83AFCB,
+        color: p.grid,
         transparent: true,
         opacity: 0.08
       });
+      this.gridMat = gridMat;
 
       for (let lon = 0; lon < 180; lon += 45) {
         const circleGeo = new THREE.BufferGeometry();
@@ -274,14 +431,17 @@
         gridGroup.add(line);
       }
 
-      // 3 Luminous Tilted Orbital Rings matching Reference Image
+      // 3 Luminous Tilted Orbital Rings matching active theme palette
       const orbitalConfigs = [
-        { radius: r * 1.15, rotX: 0.65, rotY: 0.35, color: 0x83AFCB, opacity: 0.38 },
-        { radius: r * 1.22, rotX: -0.55, rotY: 0.82, color: 0xD9954B, opacity: 0.35 },
-        { radius: r * 1.30, rotX: 0.28, rotY: -0.65, color: 0x5fa3c9, opacity: 0.30 }
+        { radius: r * 1.15, rotX: 0.65, rotY: 0.35, color: p.orbits[0], opacity: 0.38 },
+        { radius: r * 1.22, rotX: -0.55, rotY: 0.82, color: p.orbits[1], opacity: 0.35 },
+        { radius: r * 1.30, rotX: 0.28, rotY: -0.65, color: p.orbits[2], opacity: 0.30 }
       ];
 
-      orbitalConfigs.forEach(cfg => {
+      this.orbitalLines = [];
+      this.orbitalNodes = [];
+
+      orbitalConfigs.forEach((cfg, orbitIdx) => {
         const ringGeo = new THREE.BufferGeometry();
         const pts = [];
         const segs = 96;
@@ -299,6 +459,7 @@
         const orbitLine = new THREE.Line(ringGeo, ringMat);
         orbitLine.rotation.set(cfg.rotX, cfg.rotY, 0);
         gridGroup.add(orbitLine);
+        this.orbitalLines.push(orbitLine);
 
         // Orbital particle nodes on the ring
         const nodeGeo = new THREE.SphereGeometry(0.8, 8, 8);
@@ -308,6 +469,7 @@
           const angle = (n * (Math.PI * 2 / 3)) + cfg.rotX;
           nodeMesh.position.set(Math.cos(angle) * cfg.radius, 0, Math.sin(angle) * cfg.radius);
           orbitLine.add(nodeMesh);
+          this.orbitalNodes.push({ mesh: nodeMesh, orbitIdx });
         }
       });
 
@@ -315,9 +477,13 @@
     }
 
     createAtmosphere() {
-      // Atmospheric Fresnel Rim Light: Razor-sharp glassy 3D spherical depth, 100% transparent center
+      // Atmospheric Fresnel Rim Light: theme-synced shader uniforms, 100% transparent center
       const atmosphereGeo = new THREE.SphereGeometry(this.radius * 1.025, 64, 64);
       const atmosphereMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uPrimary: { value: new THREE.Color(this.palette.rimPrimary) },
+          uSecondary: { value: new THREE.Color(this.palette.rimSecondary) }
+        },
         vertexShader: `
           varying vec3 vNormal;
           varying vec3 vPosition;
@@ -328,21 +494,17 @@
           }
         `,
         fragmentShader: `
+          uniform vec3 uPrimary;
+          uniform vec3 uSecondary;
           varying vec3 vNormal;
           varying vec3 vPosition;
           void main() {
             vec3 viewDir = normalize(-vPosition);
             float dotNV = dot(vNormal, viewDir);
             float rim = 1.0 - max(0.0, dotNV);
-            // Sharp falloff: 0.0 at center, glowing only at outermost rim
             float intensity = pow(rim, 3.8);
-
-            // Dual-tone blend: Warm Amber (#D9954B) to Deep Cyber Blue (#83AFCB)
             float blend = clamp(vNormal.x * 0.5 + 0.5, 0.0, 1.0);
-            vec3 amber = vec3(0.851, 0.584, 0.294);     // #D9954B
-            vec3 steelBlue = vec3(0.514, 0.686, 0.796); // #83AFCB
-            vec3 rimColor = mix(steelBlue, amber, blend);
-
+            vec3 rimColor = mix(uSecondary, uPrimary, blend);
             gl_FragColor = vec4(rimColor, intensity * 0.90);
           }
         `,
@@ -352,6 +514,7 @@
         depthWrite: false
       });
 
+      this.atmosphereMat = atmosphereMat;
       const atmosphereMesh = new THREE.Mesh(atmosphereGeo, atmosphereMat);
       this.scene.add(atmosphereMesh);
     }
@@ -399,12 +562,9 @@
       const colors = [];
       const dotTexture = createCircleTexture();
 
-      // Authentic Night Lights & Atmosphere Palette matching Reference Image
-      const cAmberBase   = new THREE.Color(0xEEA050); // Luminous Amber City Light
-      const cAmberWarm   = new THREE.Color(0xD97732); // Brand Amber Core
-      const cGold        = new THREE.Color(0xFFCC66); // Dense Urban Cluster
-      const cBlueBase    = new THREE.Color(0x4B6E88); // Subtle Coastal Rim
-      const cBlueDeep    = new THREE.Color(0x243545); // Deep Continent Interior
+      // Active theme dot palette
+      const dotColors = this.palette.dots.map(hex => new THREE.Color(hex));
+      this.particleColorKinds = [];
 
       const r = this.radius;
 
@@ -434,18 +594,15 @@
           positions.push(xNorm * r, yNorm * r, zNorm * r);
 
           const rand = Math.random();
-          let pColor;
-          if (rand < 0.22) {
-            pColor = cGold;
-          } else if (rand < 0.50) {
-            pColor = cAmberBase;
-          } else if (rand < 0.70) {
-            pColor = cAmberWarm;
-          } else if (rand < 0.88) {
-            pColor = cBlueBase;
-          } else {
-            pColor = cBlueDeep;
-          }
+          let kindIdx;
+          if (rand < 0.22) kindIdx = 0;
+          else if (rand < 0.50) kindIdx = 1;
+          else if (rand < 0.70) kindIdx = 2;
+          else if (rand < 0.88) kindIdx = 3;
+          else kindIdx = 4;
+
+          this.particleColorKinds.push(kindIdx);
+          const pColor = dotColors[kindIdx];
           colors.push(pColor.r, pColor.g, pColor.b);
         }
       }
@@ -453,6 +610,7 @@
       const particleGeo = new THREE.BufferGeometry();
       particleGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
       particleGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      this.particleGeo = particleGeo;
 
       const particleMat = new THREE.PointsMaterial({
         size: 1.85,
@@ -475,7 +633,7 @@
 
       this.countryBordersGroup = new THREE.Group();
       this.defaultBorderMat = new THREE.LineBasicMaterial({
-        color: 0x3d6482,
+        color: this.palette.borderDefault,
         transparent: true,
         opacity: 0.38,
         depthWrite: false,
@@ -483,7 +641,7 @@
       });
 
       this.activeBorderMat = new THREE.LineBasicMaterial({
-        color: 0xFF7A00,
+        color: this.palette.borderActive,
         transparent: true,
         opacity: 1.0,
         depthWrite: false
@@ -542,9 +700,14 @@
       }
 
       this.destRing = null;
+      this.destBeaconMesh = null;
+      this.destPinMesh = null;
+      this.originHaloMesh = null;
+      this.arcTubeMesh = null;
       this.photon = null;
       this.arcCurve = null;
 
+      const p = this.palette;
       const activeCountries = [];
       const surfaceR = this.radius;
       const h0 = 1.0; // Baseline surface elevation: prevents any z-fighting with country borders
@@ -554,25 +717,40 @@
         const uDest = latLonToVector3(this.destGeo.lat, this.destGeo.lon, 1.0).normalize();
         const vDest = uDest.clone().multiplyScalar(surfaceR + h0);
 
-        // Destination Sphere Pin (Luminous Fire Core)
+        // Destination Sphere Pin
         const destDotGeo = new THREE.SphereGeometry(2.2, 16, 16);
-        const destDotMat = new THREE.MeshBasicMaterial({ color: 0xFF7A00 });
+        const destDotMat = new THREE.MeshBasicMaterial({ color: p.destPin });
         const destDot = new THREE.Mesh(destDotGeo, destDotMat);
         destDot.position.copy(vDest);
         this.markerGroup.add(destDot);
+        this.destPinMesh = destDot;
 
-        // Destination Pulse Ring (Outer Beacon Ring)
-        const destRingGeo = new THREE.RingGeometry(2.6, 5.0, 32);
+        // Destination Inner Pulse Ring
+        const destRingGeo = new THREE.RingGeometry(2.6, 4.4, 32);
         const destRingMat = new THREE.MeshBasicMaterial({
-          color: 0xFF9E3D,
+          color: p.destRing,
           side: THREE.DoubleSide,
           transparent: true,
-          opacity: 0.95
+          opacity: 0.90
         });
         this.destRing = new THREE.Mesh(destRingGeo, destRingMat);
         this.destRing.position.copy(uDest.clone().multiplyScalar(surfaceR + h0 + 0.15));
         this.destRing.lookAt(uDest.clone().multiplyScalar(surfaceR * 2));
         this.markerGroup.add(this.destRing);
+
+        // Destination Outer Animated Beacon Ring
+        const beaconGeo = new THREE.RingGeometry(3.2, 4.0, 32);
+        const beaconMat = new THREE.MeshBasicMaterial({
+          color: p.destRing,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.0,
+          depthWrite: false
+        });
+        this.destBeaconMesh = new THREE.Mesh(beaconGeo, beaconMat);
+        this.destBeaconMesh.position.copy(uDest.clone().multiplyScalar(surfaceR + h0 + 0.22));
+        this.destBeaconMesh.lookAt(uDest.clone().multiplyScalar(surfaceR * 2));
+        this.markerGroup.add(this.destBeaconMesh);
 
         if (this.destGeo.code) activeCountries.push(this.destGeo.code);
       }
@@ -583,7 +761,6 @@
         const uDest = latLonToVector3(this.destGeo.lat, this.destGeo.lon, 1.0).normalize();
 
         const vOrigin = uOrigin.clone().multiplyScalar(surfaceR + h0);
-        const vDest = uDest.clone().multiplyScalar(surfaceR + h0);
 
         // Origin Sphere Pin
         const originDotGeo = new THREE.SphereGeometry(1.4, 16, 16);
@@ -595,7 +772,7 @@
         // Origin Halo Ring
         const originRingGeo = new THREE.RingGeometry(1.6, 2.8, 32);
         const originRingMat = new THREE.MeshBasicMaterial({
-          color: 0x83AFCB,
+          color: p.originHalo,
           side: THREE.DoubleSide,
           transparent: true,
           opacity: 0.8
@@ -604,6 +781,7 @@
         originRing.position.copy(uOrigin.clone().multiplyScalar(surfaceR + h0 + 0.15));
         originRing.lookAt(uOrigin.clone().multiplyScalar(surfaceR * 2));
         this.markerGroup.add(originRing);
+        this.originHaloMesh = originRing;
 
         if (this.originGeo.code) activeCountries.push(this.originGeo.code);
 
@@ -643,24 +821,24 @@
           const curve = new THREE.CatmullRomCurve3(arcPoints);
           this.arcCurve = curve;
 
-          // Continuous 3D Tube Geometry (radius 0.45, 80 tubular segments)
-          // Guarantees solid, continuous visibility on all WebGL/DirectX implementations without 1px line aliasing
+          // Continuous 3D Tube Geometry tinted by connection state & active theme
           const tubeGeo = new THREE.TubeGeometry(curve, 80, 0.45, 8, false);
           const tubeMat = new THREE.MeshBasicMaterial({
-            color: 0xD9954B, // Smoked Glass Brand Amber
+            color: this.getArcColorForState(),
             transparent: true,
-            opacity: 0.95,
+            opacity: this.connectionState === 'disconnected' ? 0.58 : 0.95,
             depthTest: true
           });
           const tubeMesh = new THREE.Mesh(tubeGeo, tubeMat);
           this.markerGroup.add(tubeMesh);
+          this.arcTubeMesh = tubeMesh;
 
           // Inner luminous core line for crisp edge definition
           const coreLineGeo = new THREE.BufferGeometry().setFromPoints(arcPoints);
           const coreLineMat = new THREE.LineBasicMaterial({
             color: 0xffffff,
             transparent: true,
-            opacity: 0.85
+            opacity: this.connectionState === 'disconnected' ? 0.42 : 0.85
           });
           const coreLine = new THREE.Line(coreLineGeo, coreLineMat);
           this.markerGroup.add(coreLine);
@@ -668,7 +846,7 @@
           // Animated Photon traveling along the curve
           const photonGeo = new THREE.SphereGeometry(1.3, 16, 16);
           const photonMat = new THREE.MeshBasicMaterial({
-            color: 0xF2BA7E,
+            color: p.photon,
             blending: THREE.AdditiveBlending
           });
           this.photon = new THREE.Mesh(photonGeo, photonMat);
@@ -706,17 +884,21 @@
     centerOnCoordinates(lat, lon, animate = true) {
       const targetY = -(lon * (Math.PI / 180));
       const targetX = Math.max(-0.65, Math.min(0.65, (lat - 8) * (Math.PI / 180) * 0.5));
+      const shouldAnimate = animate && !this.reducedMotion;
 
-      if (animate) {
-        // If already approximately centered, avoid tiny jittery transitions
-        const diffY = Math.abs(targetY - this.currentRotation.y);
+      if (shouldAnimate) {
+        // Shortest-angle longitude wrap avoids spinning the long way across the antimeridian
+        let deltaY = ((targetY - this.currentRotation.y + Math.PI) % (2 * Math.PI)) - Math.PI;
+        if (deltaY < -Math.PI) deltaY += 2 * Math.PI;
+        const wrappedTargetY = this.currentRotation.y + deltaY;
+        const diffY = Math.abs(deltaY);
         const diffX = Math.abs(targetX - this.currentRotation.x);
         if (diffY < 0.005 && diffX < 0.005) {
           return;
         }
 
         this.startRotation = { x: this.currentRotation.x, y: this.currentRotation.y };
-        this.targetRotation = { x: targetX, y: targetY };
+        this.targetRotation = { x: targetX, y: wrappedTargetY };
         this.transitionStartTime = performance.now();
         this.transitionDuration = 900; // ms
         this.isTransitioning = true;
@@ -970,14 +1152,29 @@
       }
       // When idle (not transitioning and not dragging): ZERO rotation change! Pure stillness.
 
-      // 2. Pulse destination ring only when connecting or connected
-      if (this.destRing && (this.connected || this.isConnecting)) {
+      // 2. Pulse destination ring & expanding beacon only when connecting or connected (and motion allowed)
+      const isActiveArc = this.connected || this.isConnecting || this.connectionState === 'reconnecting';
+      if (this.destRing && isActiveArc && !this.reducedMotion) {
         const scale = 1 + Math.sin(elapsedTime * 3.5) * 0.08;
         this.destRing.scale.set(scale, scale, 1);
+      } else if (this.destRing) {
+        this.destRing.scale.set(1, 1, 1);
       }
 
-      // 3. Animate photon along connection arc only when connected or connecting
-      if (this.photon && this.arcCurve && (this.connected || this.isConnecting)) {
+      if (this.destBeaconMesh && this.destBeaconMesh.material) {
+        if (isActiveArc && !this.reducedMotion) {
+          const cycle = (elapsedTime * (this.connected ? 0.55 : 0.95)) % 1.0;
+          const bScale = 1.0 + cycle * 2.1;
+          this.destBeaconMesh.scale.set(bScale, bScale, 1);
+          this.destBeaconMesh.material.opacity = (1.0 - cycle) * 0.65;
+        } else {
+          this.destBeaconMesh.scale.set(1, 1, 1);
+          this.destBeaconMesh.material.opacity = 0;
+        }
+      }
+
+      // 3. Animate photon along connection arc only when connected or connecting (and motion allowed)
+      if (this.photon && this.arcCurve && isActiveArc && !this.reducedMotion) {
         this.photon.visible = true;
         const t = (elapsedTime * 0.35) % 1.0;
         const pos = this.arcCurve.getPoint(t);

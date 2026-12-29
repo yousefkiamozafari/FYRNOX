@@ -210,8 +210,42 @@ func ensureWintunDLL() error {
 	return nil
 }
 
-// EnableTunMode sets up Layer-3 Wintun routing (when Administrator) and WinHTTP + user environment proxies
+// EnableTunMode sets up Layer-3 Wintun routing without full IPv4 Kill Switch.
 func EnableTunMode(socksAddr, httpAddr, remoteHost, remoteIP, ipProtocol string, ipv6Operational bool) error {
+	return EnableTunModeWithKillSwitch(socksAddr, httpAddr, remoteHost, remoteIP, ipProtocol, ipv6Operational, false)
+}
+
+// GetWfpKillSwitchState reports the active state of the dynamic-session WFP Kill Switch.
+func GetWfpKillSwitchState() (active bool, mode string, filterCount int) {
+	tunMu.Lock()
+	defer tunMu.Unlock()
+	if globalWfpManager != nil && globalWfpManager.IsKillSwitchMode() {
+		return true, "wfp_dynamic", globalWfpManager.FilterCount()
+	}
+	return false, "off", 0
+}
+
+// DisarmWfpKillSwitch immediately closes any active dynamic-session Kill Switch WFP session.
+// If Wintun remains active, IPv6-only leak protection stays untouched unless Kill Switch mode was active.
+func DisarmWfpKillSwitch() error {
+	tunMu.Lock()
+	defer tunMu.Unlock()
+	if globalWfpManager == nil || !globalWfpManager.IsKillSwitchMode() {
+		return nil
+	}
+	err := globalWfpManager.Close()
+	globalWfpManager = nil
+	if err != nil {
+		LogWarn("Failed to disengage dynamic WFP Kill Switch: %v", err)
+		return err
+	}
+	LogInfo("Dynamic WFP Kill Switch disengaged cleanly (all session filters purged)")
+	return nil
+}
+
+// EnableTunModeWithKillSwitch sets up Layer-3 Wintun routing (when Administrator), WinHTTP + user env proxies,
+// and optionally engages the fail-safe dynamic-session WFP Kill Switch (FWPM_SESSION_FLAG_DYNAMIC).
+func EnableTunModeWithKillSwitch(socksAddr, httpAddr, remoteHost, remoteIP, ipProtocol string, ipv6Operational bool, killSwitch bool) error {
 	tunMu.Lock()
 	defer tunMu.Unlock()
 
@@ -427,20 +461,32 @@ func EnableTunMode(socksAddr, httpAddr, remoteHost, remoteIP, ipProtocol string,
 		"metric=1",
 	).Run()
 
-	// 1. Arm kernel-level WFP leak prevention FIRST so that physical IPv6 and DNS are completely
-	// sealed before any full-tunnel routing changes are applied to the operating system.
+	// 1. Arm kernel-level WFP filtering FIRST so traffic is sealed before full-tunnel routes are applied.
+	// Kill Switch uses ONLY FWPM_SESSION_FLAG_DYNAMIC (auto-purged on crash/exit).
 	wfp := NewWfpManager()
-	var outerIPv6 net.IP
+	var outerIP net.IP
 	if remoteIP != "" {
-		if parsed := net.ParseIP(remoteIP); parsed != nil && parsed.To4() == nil {
-			outerIPv6 = parsed
-		}
+		outerIP = net.ParseIP(remoteIP)
 	}
-	if err := wfp.EnableIPv6LeakProtection(uint32(tunIfIndex), outerIPv6, 2499); err != nil {
-		LogWarn("WFP IPv6 leak prevention initialization notice: %v (relying on kernel blackhole routes)", err)
+	if canEnableKillSwitch(killSwitch, true) {
+		if err := wfp.EnableFullKillSwitch(uint32(tunIfIndex), outerIP, 2499, true); err != nil {
+			LogError("Dynamic WFP Kill Switch failed to initialize: %v (no persistent netsh fallback used)", err)
+			_ = wfp.Close()
+		} else {
+			globalWfpManager = wfp
+			LogInfo("WFP dynamic Kill Switch active (Tun IF: %d, Filters: %d)", tunIfIndex, wfp.FilterCount())
+		}
 	} else {
-		globalWfpManager = wfp
-		LogInfo("WFP IPv6 leak prevention active (Kernel Dynamic Session, Tun IF: %d, Filters: %d)", tunIfIndex, wfp.FilterCount())
+		var outerIPv6 net.IP
+		if outerIP != nil && outerIP.To4() == nil {
+			outerIPv6 = outerIP
+		}
+		if err := wfp.EnableIPv6LeakProtection(uint32(tunIfIndex), outerIPv6, 2499); err != nil {
+			LogWarn("WFP IPv6 leak prevention initialization notice: %v (relying on kernel blackhole routes)", err)
+		} else {
+			globalWfpManager = wfp
+			LogInfo("WFP IPv6 leak prevention active (Kernel Dynamic Session, Tun IF: %d, Filters: %d)", tunIfIndex, wfp.FilterCount())
+		}
 	}
 
 	// 2. Instantiate scoped RouteManager to track and verify every injected route

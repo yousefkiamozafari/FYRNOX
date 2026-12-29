@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.3.0] - 2026-12-29
+
+### Added
+- **Token-Driven 4-Theme Liquid Glass Engine & Smart 3D Globe (#26):** Added semantic CSS themes (`ember`, `midnight`, `arctic`, `emerald`) with pre-paint bootstrap, backend persistence, 4-card visual swatch selector, `THEME_PALETTES` live synchronization with the Three.js 3D Globe (Fresnel shader uniforms, orbital rings, dot lattice, state-aware arcs, dual concentric exit-node beacon, shortest-angle rotation wrap), Connect button pulse feedback, `:focus-visible` outlines, and `prefers-reduced-motion` support.
+- **Pure-Go Windows System Tray & Graceful Exit (#27):** Added build-tagged `WndProc` subclass helpers (`SetWindowLongPtrW` for `amd64`/`arm64`, `SetWindowLongW` for `386`), opt-in `minimize_to_tray` (default `false`), `--minimized` startup flag, native `Quick Switch` submenu (favorites + recents), and unified `sync.Once`-guarded graceful shutdown replacing raw `os.Exit(0)` on tray exit.
+- **Fastest Server, Favorites & Start with Windows (#27):** Added one-click bounded concurrent Fastest Server selection (`/api/servers/fastest`), server pinning (`favorite_servers`, `Favorites` filter chip, `/api/servers/favorite`), and `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Fyrnox` auto-start management with clean removal in `cmd/uninstaller`.
+- **Non-Blocking GitHub Release Update Checker (#27):** Added `cmd/fyrnox/updater.go` (`auto_check_updates` default `true`, 6h cache, 8s timeout, SemVer comparator, strict URL validation, manual Check for Updates button, and dismissible update banner).
+- **Dynamic-Session WFP Kill Switch — Wintun TUN Only (#28):** Added verified Microsoft SDK IPv4 layer GUIDs (`ALE_AUTH_CONNECT_V4`, `OUTBOUND_TRANSPORT_V4`, `OUTBOUND_IPPACKET_V4`) and `EnableFullKillSwitch()` using strictly `FWPM_SESSION_FLAG_DYNAMIC` (38 fail-safe filters auto-purged by BFE on crash/termination; disabled in System Proxy mode; no persistent `netsh` fallback).
+- **Live Exit IP Verification & Local Usage/Session History (#28):** Added cancellable tunnel-routed `ExitVerifier` (`exit_ip`, `exit_country`, `exit_city`, `exit_isp`, `exit_status`) and atomic `UsageHistoryStore` (`usage_history.json`, 90-day daily buckets, 50-session cap, `/api/history`, `/api/history/clear`) with a 7-day stacked SVG bar chart and Recent Sessions table in Diagnostics.
+
+### Fixed
+- **v1.2.0 UI & Theme Defects (#26, #27):** Removed hardcoded `FYRNOX Desktop v1.0.4` in favor of dynamic `#about-version-label`, added and wired `#titlebar-status-pill` / `#titlebar-status-text`, replaced fixed sparkline bounds with auto-scaling, fixed `#floating-mini-hud` traffic fields (`speed_down_human`/`speed_up_human`), synced `.connect-power-icon svg` stroke with `var(--accent-primary)`, and prevented pinned slow favorites from receiving a false `RECOMMENDED` badge.
+- **WFP Address Mask Enum Values (#28):** Corrected `FWP_V4_ADDR_MASK` (`0x100` / `256`) and pre-existing `FWP_V6_ADDR_MASK` (`21` → `0x101` / `257`) per Microsoft `fwptypes.h`.
+- **Review Hardening:** Hardened `isAllowedReleaseURL()` with `net/url.Parse` (rejects userinfo, backslashes, and `..` path traversal) and added per-endpoint timeout slicing in `ExitVerifier.VerifyNow()` so a hung endpoint cannot starve fallback lookups.
+
+### Notes
+- **ARM64 `.syso` Resource:** `windows/arm64` binaries compile cleanly with matched `wintun_arm64.dll` (`0xAA64`) and `WebView2Loader.dll`; no `.syso` icon resource is embedded on ARM64 because no ARM64 windres/rsrc compiler is present on the build host.
+- **Live WFP Acceptance Gate:** Automated tests validate WFP filter structures, layer-condition matrices, dynamic flags, and abort rollback via mocks; live kernel packet-blocking validation requires an isolated Admin Windows VM.
+
+---
+
 ## [1.2.0] - 2026-12-26
 
 ### Added

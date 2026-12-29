@@ -1,9 +1,19 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="ember">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>FYRNOX — Premium Desktop VPN</title>
+  <script>
+    (function () {
+      try {
+        var raw = (localStorage.getItem('fyrnox_theme') || '').toLowerCase().trim();
+        var theme = (raw === 'midnight' || raw === 'arctic' || raw === 'emerald' || raw === 'ember') ? raw : 'ember';
+        document.documentElement.setAttribute('data-theme', theme);
+        if (raw !== theme) localStorage.setItem('fyrnox_theme', theme);
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="style.css">
   <link rel="icon" type="image/x-icon" href="favicon.ico">
   <link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
@@ -15,6 +25,11 @@
       <div class="titlebar-brand">
         <img src="favicon.png" alt="FYRNOX" class="titlebar-icon">
         <span class="titlebar-title">FYRNOX</span>
+        <span class="titlebar-divider" aria-hidden="true">•</span>
+        <span class="titlebar-status-pill disconnected" id="titlebar-status-pill">
+          <span class="titlebar-status-dot" id="titlebar-status-dot" aria-hidden="true"></span>
+          <span class="titlebar-status-text disconnected" id="titlebar-status-text">DISCONNECTED</span>
+        </span>
       </div>
     </div>
     
@@ -45,6 +60,18 @@
     
     <!-- DYNAMIC CONTENT VIEW PANE (Layered Hardware-Accelerated Views) -->
     <main class="app-view-container">
+
+        <!-- NON-INTRUSIVE UPDATE AVAILABLE BANNER -->
+        <div id="update-banner" class="update-banner" style="display: none;" role="status" aria-live="polite">
+          <div class="update-banner-body">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+            <span id="update-banner-text">A new version of FYRNOX is available on GitHub.</span>
+          </div>
+          <div class="update-banner-actions">
+            <button type="button" class="update-banner-btn primary" onclick="openUpdateRelease()" data-i18n="btn_view_release">View Release</button>
+            <button type="button" class="update-banner-btn ghost" onclick="dismissUpdateBanner()" aria-label="Dismiss update notification">✕</button>
+          </div>
+        </div>
 
         <!-- ============================================================== -->
         <!-- VIEW 1: DASHBOARD (MODERN GLASS / PREMIUM HYBRID LAYOUT) -->
@@ -189,6 +216,10 @@
                       <span class="badge-city-text" id="badge-city">JOHANNESBURG, ZA</span>
                     </div>
                     <div class="badge-metric-row">
+                      <span class="badge-metric-label" data-i18n="badge_exit_ip">Exit IP</span>
+                      <span class="badge-metric-val font-mono" id="badge-exit-ip">—</span>
+                    </div>
+                    <div class="badge-metric-row">
                       <span class="badge-metric-label">
                         <span class="badge-bolt-icon">⚡</span> <span data-i18n="badge_latency">Latency</span>
                       </span>
@@ -269,6 +300,7 @@
 
             <div class="servers-filter-chips">
               <button type="button" class="filter-chip active" id="chip-all" onclick="setLocFilter('all')" data-i18n="filter_all">All</button>
+              <button type="button" class="filter-chip" id="chip-favorites" onclick="setLocFilter('favorites')" data-i18n="filter_favorites">Favorites</button>
               <button type="button" class="filter-chip" id="chip-pop" onclick="setLocFilter('pop')" data-i18n="filter_pop">Dedicated POPs</button>
               <button type="button" class="filter-chip" id="chip-anycast" onclick="setLocFilter('anycast')" data-i18n="filter_anycast">Anycast Edge</button>
               <button type="button" class="filter-chip" id="chip-europe" onclick="setLocFilter('europe')" data-i18n="filter_europe">Europe</button>
@@ -276,12 +308,20 @@
               <button type="button" class="filter-chip" id="chip-asia" onclick="setLocFilter('asia')" data-i18n="filter_asia">Asia & Pacific</button>
             </div>
 
-            <button class="ping-all-servers-btn" id="btn-ping-all" onclick="pingAllServers()">
-              <span class="bolt">⚡</span>
-              <span id="btn-ping-all-label" data-i18n="btn_ping_all">Ping All Servers</span>
-            </button>
+            <div class="servers-action-btns">
+              <button type="button" class="fastest-server-btn" id="btn-fastest-server" onclick="selectFastestServer()">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                <span id="btn-fastest-server-label" data-i18n="btn_fastest_server">Fastest Server</span>
+              </button>
+              <button class="ping-all-servers-btn" id="btn-ping-all" onclick="pingAllServers()">
+                <span class="bolt">⚡</span>
+                <span id="btn-ping-all-label" data-i18n="btn_ping_all">Ping All Servers</span>
+              </button>
+            </div>
 
           </div>
+
+          <div id="servers-action-notice" class="servers-action-notice" style="display: none;" role="status"></div>
 
           <!-- Liquid Glass Ping Progress Panel -->
           <div id="ping-progress-panel" class="ping-progress-panel" style="display: none;">
@@ -394,6 +434,66 @@
             </div>
             <div class="service-matrix-grid" id="service-matrix-grid">
               <!-- Dynamically populated items -->
+            </div>
+          </div>
+
+          <!-- Usage Analytics & Recent Connection Sessions Card -->
+          <div class="usage-analytics-card" id="usage-analytics-card">
+            <div class="usage-analytics-header">
+              <div>
+                <h3 class="service-matrix-title" data-i18n="diag_usage_title">Usage Analytics &amp; Connection History</h3>
+                <p class="service-matrix-sub" data-i18n="diag_usage_sub">Local download/upload totals and recent VPN sessions stored only on this device</p>
+              </div>
+              <div class="usage-analytics-actions">
+                <span class="diag-exit-ip-pill font-mono" id="diag-live-exit-ip">—</span>
+                <button type="button" class="log-action-btn" id="btn-clear-history" onclick="clearUsageHistory()" data-i18n="btn_clear_history">Clear History</button>
+              </div>
+            </div>
+
+            <div class="usage-summary-grid">
+              <div class="usage-kpi-box">
+                <span class="usage-kpi-label" data-i18n="usage_today_down">Today Download</span>
+                <span class="usage-kpi-val font-mono" id="usage-today-down">0 B</span>
+              </div>
+              <div class="usage-kpi-box">
+                <span class="usage-kpi-label" data-i18n="usage_today_up">Today Upload</span>
+                <span class="usage-kpi-val font-mono" id="usage-today-up">0 B</span>
+              </div>
+              <div class="usage-kpi-box">
+                <span class="usage-kpi-label" data-i18n="usage_month_down">This Month Download</span>
+                <span class="usage-kpi-val font-mono" id="usage-month-down">0 B</span>
+              </div>
+              <div class="usage-kpi-box">
+                <span class="usage-kpi-label" data-i18n="usage_month_up">This Month Upload</span>
+                <span class="usage-kpi-val font-mono" id="usage-month-up">0 B</span>
+              </div>
+            </div>
+
+            <div class="usage-chart-wrap">
+              <div class="usage-chart-legend">
+                <span class="usage-legend-item"><span class="legend-swatch down"></span><span data-i18n="traffic_download">Download</span></span>
+                <span class="usage-legend-item"><span class="legend-swatch up"></span><span data-i18n="traffic_upload">Upload</span></span>
+              </div>
+              <svg id="usage-7day-chart" class="usage-7day-chart" viewBox="0 0 420 96" preserveAspectRatio="xMidYMid meet" aria-label="7-day usage chart"></svg>
+            </div>
+
+            <div class="sessions-table-wrap">
+              <table class="sessions-table" aria-label="Recent connection sessions">
+                <thead>
+                  <tr>
+                    <th data-i18n="hist_col_server">Server</th>
+                    <th data-i18n="hist_col_mode">Mode</th>
+                    <th data-i18n="hist_col_started">Started</th>
+                    <th data-i18n="hist_col_duration">Duration</th>
+                    <th data-i18n="traffic_download">Download</th>
+                    <th data-i18n="traffic_upload">Upload</th>
+                    <th data-i18n="hist_col_status">Status</th>
+                  </tr>
+                </thead>
+                <tbody id="sessions-history-tbody">
+                  <tr><td colspan="7" class="sessions-empty" data-i18n="hist_empty">No connection sessions recorded yet.</td></tr>
+                </tbody>
+              </table>
             </div>
           </div>
 
@@ -555,10 +655,14 @@
                 </div>
               </div>
 
-              <div class="settings-item-row">
+              <div class="settings-item-row" id="killswitch-settings-row">
                 <div class="settings-item-desc">
-                  <div class="settings-item-title" data-i18n="set_killswitch_title">Active Kill Switch (Leak Protection)</div>
-                  <div class="settings-item-sub" data-i18n="set_killswitch_sub">Blocks all non-VPN internet traffic automatically if the VPN disconnects unexpectedly or reconnects, preventing IP and DNS leaks. Local LAN is preserved.</div>
+                  <div class="settings-item-title-row">
+                    <span class="settings-item-title" data-i18n="set_killswitch_title">Active Kill Switch (Wintun TUN Only)</span>
+                    <span class="killswitch-status-badge off" id="killswitch-status-badge" data-i18n="ks_status_off">Inactive</span>
+                  </div>
+                  <div class="settings-item-sub" data-i18n="set_killswitch_sub">Uses a fail-safe dynamic WFP session (auto-purged on crash or exit so internet is never locked out). Only available in Wintun TUN mode.</div>
+                  <div class="killswitch-mode-note" id="killswitch-mode-note" style="display: none;" data-i18n="ks_requires_tun">Kill Switch requires Wintun TUN mode and is disabled in System Proxy mode.</div>
                 </div>
                 <div class="settings-item-control">
                   <label class="switch-toggle">
@@ -764,19 +868,99 @@
                 </div>
               </div>
 
-              <div class="settings-item-row">
+              <div class="settings-item-row settings-theme-row">
                 <div class="settings-item-desc">
                   <div class="settings-item-title" data-i18n="set_theme_title">Dashboard Theme</div>
-                  <div class="settings-item-sub" data-i18n="set_theme_sub">Switch between Dark Obsidian Fire and Light Clean</div>
+                  <div class="settings-item-sub" data-i18n="set_theme_sub">Choose a dark Liquid Glass theme synchronized with the 3D Globe</div>
                 </div>
-                <div class="settings-item-control">
-                  <select id="setting-theme" class="settings-select-input" onchange="changeTheme(this.value)">
-                    <option value="dark">🔥 Dark Obsidian Fire (Official)</option>
-                    <option value="light">☀️ Light Clean</option>
-                  </select>
+                <div class="theme-swatch-grid" id="theme-swatch-grid" role="radiogroup" aria-label="Dashboard Theme">
+                  <button type="button" class="theme-swatch-card active" data-theme-option="ember" role="radio" aria-checked="true" onclick="changeTheme('ember')">
+                    <span class="theme-swatch-preview" style="background: linear-gradient(135deg, #17191D 0%, #222429 55%, #D9954B 100%);">
+                      <span class="swatch-dot" style="background:#D9954B;"></span>
+                      <span class="swatch-dot" style="background:#83AFCB;"></span>
+                    </span>
+                    <span class="theme-swatch-meta">
+                      <span class="theme-swatch-name" data-i18n="theme_ember">Ember Dark</span>
+                      <span class="theme-swatch-tag" data-i18n="theme_ember_sub">Signature Amber</span>
+                    </span>
+                  </button>
+                  <button type="button" class="theme-swatch-card" data-theme-option="midnight" role="radio" aria-checked="false" onclick="changeTheme('midnight')">
+                    <span class="theme-swatch-preview" style="background: linear-gradient(135deg, #0F1320 0%, #181D2E 55%, #818CF8 100%);">
+                      <span class="swatch-dot" style="background:#818CF8;"></span>
+                      <span class="swatch-dot" style="background:#94A3B8;"></span>
+                    </span>
+                    <span class="theme-swatch-meta">
+                      <span class="theme-swatch-name" data-i18n="theme_midnight">Midnight Obsidian</span>
+                      <span class="theme-swatch-tag" data-i18n="theme_midnight_sub">Indigo Slate</span>
+                    </span>
+                  </button>
+                  <button type="button" class="theme-swatch-card" data-theme-option="arctic" role="radio" aria-checked="false" onclick="changeTheme('arctic')">
+                    <span class="theme-swatch-preview" style="background: linear-gradient(135deg, #0B1826 0%, #122436 55%, #38BDF8 100%);">
+                      <span class="swatch-dot" style="background:#38BDF8;"></span>
+                      <span class="swatch-dot" style="background:#7DD3FC;"></span>
+                    </span>
+                    <span class="theme-swatch-meta">
+                      <span class="theme-swatch-name" data-i18n="theme_arctic">Arctic Glass</span>
+                      <span class="theme-swatch-tag" data-i18n="theme_arctic_sub">Sapphire Cyan</span>
+                    </span>
+                  </button>
+                  <button type="button" class="theme-swatch-card" data-theme-option="emerald" role="radio" aria-checked="false" onclick="changeTheme('emerald')">
+                    <span class="theme-swatch-preview" style="background: linear-gradient(135deg, #0C1A16 0%, #142822 55%, #34D399 100%);">
+                      <span class="swatch-dot" style="background:#34D399;"></span>
+                      <span class="swatch-dot" style="background:#2DD4BF;"></span>
+                    </span>
+                    <span class="theme-swatch-meta">
+                      <span class="theme-swatch-name" data-i18n="theme_emerald">Emerald Pulse</span>
+                      <span class="theme-swatch-tag" data-i18n="theme_emerald_sub">Carbon Teal</span>
+                    </span>
+                  </button>
                 </div>
               </div>
 
+            </div>
+
+            <!-- System Tray, Startup & Updates -->
+            <div class="settings-group-card">
+              <h3 class="settings-group-heading" data-i18n="set_heading_system">System Tray, Startup & Updates</h3>
+
+              <div class="settings-item-row">
+                <div class="settings-item-desc">
+                  <div class="settings-item-title" data-i18n="set_minimize_tray_title">Minimize to System Tray</div>
+                  <div class="settings-item-sub" data-i18n="set_minimize_tray_sub">Keep FYRNOX running in the Windows notification area when closing the window</div>
+                </div>
+                <div class="settings-item-control">
+                  <label class="switch-toggle">
+                    <input type="checkbox" id="setting-minimize-tray" onchange="saveSettings()">
+                    <span class="switch-slider"></span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="settings-item-row">
+                <div class="settings-item-desc">
+                  <div class="settings-item-title" data-i18n="set_start_windows_title">Start with Windows</div>
+                  <div class="settings-item-sub" data-i18n="set_start_windows_sub">Launch FYRNOX automatically at sign-in (starts minimized when Minimize to Tray is enabled)</div>
+                </div>
+                <div class="settings-item-control">
+                  <label class="switch-toggle">
+                    <input type="checkbox" id="setting-start-windows" onchange="saveSettings()">
+                    <span class="switch-slider"></span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="settings-item-row">
+                <div class="settings-item-desc">
+                  <div class="settings-item-title" data-i18n="set_auto_updates_title">Auto-check for Updates</div>
+                  <div class="settings-item-sub" data-i18n="set_auto_updates_sub">Periodically check GitHub Releases in the background (never downloads or runs files automatically)</div>
+                </div>
+                <div class="settings-item-control">
+                  <label class="switch-toggle">
+                    <input type="checkbox" id="setting-auto-updates" checked onchange="saveSettings()">
+                    <span class="switch-slider"></span>
+                  </label>
+                </div>
+              </div>
             </div>
 
             <!-- Account & License -->
@@ -819,8 +1003,12 @@
             <div class="settings-group-card">
               <h3 class="settings-group-heading" data-i18n="set_heading_about">About FYRNOX for Windows</h3>
               <div class="about-text-body">
-                <strong>FYRNOX Desktop v1.0.4</strong><br>
+                <strong id="about-version-label">FYRNOX Desktop</strong><br>
                 <span data-i18n="about_desc">High-performance subscription-free desktop VPN client powered by Fastly MASQUE and Mozilla Guardian.</span><br>
+                <div class="update-check-row">
+                  <button type="button" class="update-check-btn" id="btn-check-updates" onclick="checkForUpdatesManual()" data-i18n="btn_check_updates">Check for Updates</button>
+                  <span class="update-status-text" id="update-status-text"></span>
+                </div>
                 <div class="author-tag">
                   Powered by Yousef Kia &bull; <a href="https://github.com/yousefkiamozafari" target="_blank" rel="noopener noreferrer">github.com/yousefkiamozafari</a>
                 </div>

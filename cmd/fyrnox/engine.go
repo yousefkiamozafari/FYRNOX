@@ -83,40 +83,57 @@ type VpnSettings struct {
 	IPProtocol         string   `json:"ip_protocol"` // "dual", "ipv4", "ipv6"
 	KillSwitch         bool     `json:"kill_switch"`
 	AutoReconnect      bool     `json:"auto_reconnect"`
+	Theme              string   `json:"theme"`
+	MinimizeToTray     bool     `json:"minimize_to_tray"`
+	StartWithWindows   bool     `json:"start_with_windows"`
+	AutoCheckUpdates   *bool    `json:"auto_check_updates"`
+	FavoriteServers    []string `json:"favorite_servers"`
+	RecentServers      []string `json:"recent_servers"`
+}
+
+// canEnableKillSwitch enforces that Kill Switch is strictly opt-in and restricted to Wintun TUN mode only.
+func canEnableKillSwitch(killSwitchSetting, tunMode bool) bool {
+	return killSwitchSetting && tunMode
 }
 
 type VpnStatus struct {
-	Version            string          `json:"version"`
-	State              VpnState        `json:"state"`
-	ConnectStep        string          `json:"connect_step,omitempty"`
-	ErrorMessage       string          `json:"error_message,omitempty"`
-	Server             *ServerLocation `json:"server,omitempty"`
-	Recommended        *ServerLocation `json:"recommended_server,omitempty"`
-	CurrentIP          string          `json:"current_ip"`
-	CurrentCountry     string          `json:"current_country"`
-	IsVPNIP            bool            `json:"is_vpn_ip"`
-	ExitIP             string          `json:"exit_ip,omitempty"`
-	ExitCountry        string          `json:"exit_country,omitempty"`
-	ExitLatency        int64           `json:"exit_latency,omitempty"`
-	IsLoggedIn         bool            `json:"is_logged_in"`
-	UserEmail          string          `json:"user_email,omitempty"`
-	Traffic            TrafficStats    `json:"traffic"`
-	Quota              *UserQuotaInfo  `json:"quota,omitempty"`
-	Settings           VpnSettings     `json:"settings"`
-	IsAdmin            bool            `json:"is_admin"`
-	TunActive          bool            `json:"tun_active"`
-	WintunActive       bool            `json:"wintun_active"`
-	GamingStats        GamingStats     `json:"gaming_stats"`
-	SplitTunnelEnabled bool            `json:"split_tunnel_enabled"`
-	IPProtocol         string          `json:"ip_protocol"`
-	LocalIPv4Available bool            `json:"local_ipv4_available"`
-	LocalIPv6Available bool            `json:"local_ipv6_available"`
-	TransportProtocol  string          `json:"transport_protocol,omitempty"`
-	ExitAddressFamily  string          `json:"exit_address_family,omitempty"`
-	FallbackActive     bool            `json:"fallback_active"`
-	FallbackState      string          `json:"fallback_state,omitempty"`
-	KillSwitchActive   bool            `json:"kill_switch_active"`
-	IPv6Operational    bool            `json:"ipv6_operational"`
+	Version               string          `json:"version"`
+	State                 VpnState        `json:"state"`
+	ConnectStep           string          `json:"connect_step,omitempty"`
+	ErrorMessage          string          `json:"error_message,omitempty"`
+	Server                *ServerLocation `json:"server,omitempty"`
+	Recommended           *ServerLocation `json:"recommended_server,omitempty"`
+	CurrentIP             string          `json:"current_ip"`
+	CurrentCountry        string          `json:"current_country"`
+	IsVPNIP               bool            `json:"is_vpn_ip"`
+	ExitIP                string          `json:"exit_ip,omitempty"`
+	ExitCountry           string          `json:"exit_country,omitempty"`
+	ExitCity              string          `json:"exit_city,omitempty"`
+	ExitISP               string          `json:"exit_isp,omitempty"`
+	ExitStatus            string          `json:"exit_status"`
+	ExitVerifiedAt        string          `json:"exit_verified_at,omitempty"`
+	ExitLatency           int64           `json:"exit_latency,omitempty"`
+	IsLoggedIn            bool            `json:"is_logged_in"`
+	UserEmail             string          `json:"user_email,omitempty"`
+	Traffic               TrafficStats    `json:"traffic"`
+	Quota                 *UserQuotaInfo  `json:"quota,omitempty"`
+	Settings              VpnSettings     `json:"settings"`
+	IsAdmin               bool            `json:"is_admin"`
+	TunActive             bool            `json:"tun_active"`
+	WintunActive          bool            `json:"wintun_active"`
+	GamingStats           GamingStats     `json:"gaming_stats"`
+	SplitTunnelEnabled    bool            `json:"split_tunnel_enabled"`
+	IPProtocol            string          `json:"ip_protocol"`
+	LocalIPv4Available    bool            `json:"local_ipv4_available"`
+	LocalIPv6Available    bool            `json:"local_ipv6_available"`
+	TransportProtocol     string          `json:"transport_protocol,omitempty"`
+	ExitAddressFamily     string          `json:"exit_address_family,omitempty"`
+	FallbackActive        bool            `json:"fallback_active"`
+	FallbackState         string          `json:"fallback_state,omitempty"`
+	KillSwitchActive      bool            `json:"kill_switch_active"`
+	KillSwitchMode        string          `json:"kill_switch_mode"`
+	KillSwitchFilterCount int             `json:"kill_switch_filter_count"`
+	IPv6Operational       bool            `json:"ipv6_operational"`
 }
 
 type VpnEngine struct {
@@ -140,9 +157,19 @@ type VpnEngine struct {
 
 	meter          *TrafficMeter
 	monthlyTracker *MonthlyQuotaTracker
+	usageHistory   *UsageHistoryStore
+	exitVerifier   *ExitVerifier
 	controller     *proxyController
 	socksServer    *SocksProxyServer
 	httpServer     *HttpProxyServer
+
+	activeSessionStart time.Time
+	activeSessionHost  string
+	activeSessionName  string
+	activeSessionCC    string
+	activeSessionMode  string
+	lastFlushedDown    int64
+	lastFlushedUp      int64
 
 	guardian            string
 	pendingSessionToken string
@@ -154,6 +181,8 @@ type VpnEngine struct {
 	connectCancel context.CancelFunc
 	connectID     int64
 	cachedPass    *vpnclient.ProxyPassInfo
+	fastestMu     sync.Mutex
+	fastestActive bool
 
 	// Testing and dependency injection hooks (unexported; nil in production)
 	proxyPassFn            func(ctx context.Context) (*vpnclient.ProxyPassInfo, error)
@@ -205,6 +234,8 @@ func checkLocalIPFamilies() (hasV4 bool, hasV6 bool) {
 func NewVpnEngine() *VpnEngine {
 	meter := NewTrafficMeter()
 	monthlyTracker := NewMonthlyQuotaTracker("")
+	usageHistory := NewUsageHistoryStore("")
+	exitVerifier := newExitVerifier(nil, defaultExitGeoTimeout)
 	settings := loadSettings()
 	used, left, resetDate, pct := monthlyTracker.GetMonthlyUsage()
 
@@ -213,6 +244,8 @@ func NewVpnEngine() *VpnEngine {
 		guardian:       vpnclient.GuardianEndpointDefault,
 		meter:          meter,
 		monthlyTracker: monthlyTracker,
+		usageHistory:   usageHistory,
+		exitVerifier:   exitVerifier,
 		settings:       settings,
 		quota: &UserQuotaInfo{
 			Subscribed:      false,
@@ -384,6 +417,38 @@ func (e *VpnEngine) GetStatus() VpnStatus {
 		}
 	}
 
+	ksActive, ksMode, ksCount := GetWfpKillSwitchState()
+	var exitSnap ExitGeoSnapshot
+	if e.exitVerifier != nil {
+		exitSnap = e.exitVerifier.Snapshot()
+	} else {
+		exitSnap = ExitGeoSnapshot{Status: "idle"}
+	}
+	exitIP := ""
+	exitCountry := ""
+	exitLatency := int64(0)
+	if e.state == StateConnected {
+		if exitSnap.IP != "" {
+			exitIP = exitSnap.IP
+			exitCountry = exitSnap.CountryCode
+			exitLatency = exitSnap.LatencyMs
+		} else if e.exitResult != nil {
+			exitIP = e.exitResult.IP
+			exitCountry = e.exitResult.CountryCode
+			exitLatency = e.exitResult.LatencyMs
+		}
+	}
+	exitStatus := exitSnap.Status
+	if exitStatus == "" {
+		exitStatus = "idle"
+	}
+	if e.state != StateConnected {
+		exitStatus = "idle"
+		exitSnap.City = ""
+		exitSnap.ISP = ""
+		exitSnap.VerifiedAt = ""
+	}
+
 	return VpnStatus{
 		Version:      AppVersion,
 		State:        e.state,
@@ -398,39 +463,30 @@ func (e *VpnEngine) GetStatus() VpnStatus {
 			}
 			return ipInfo.CountryCode
 		}(),
-		IsVPNIP: ipInfo.IsVPN,
-		ExitIP: func() string {
-			if e.exitResult != nil {
-				return e.exitResult.IP
-			}
-			return ""
-		}(),
-		ExitCountry: func() string {
-			if e.exitResult != nil {
-				return e.exitResult.CountryCode
-			}
-			return ""
-		}(),
-		ExitLatency: func() int64 {
-			if e.exitResult != nil {
-				return e.exitResult.LatencyMs
-			}
-			return 0
-		}(),
-		IsLoggedIn:         e.auth != nil,
-		UserEmail:          e.userEmail,
-		Traffic:            e.meter.GetStats(),
-		Quota:              quotaObj,
-		Settings:           e.settings,
-		IsAdmin:            IsAdmin(),
-		TunActive:          IsTunModeActive(),
-		WintunActive:       IsWintunActive(),
-		GamingStats:        globalGamer.GetStats(),
-		KillSwitchActive:   globalKillSwitch.IsActive(),
-		SplitTunnelEnabled: e.settings.SplitTunnelEnabled,
-		IPProtocol:         ipProto,
-		LocalIPv4Available: hasV4,
-		LocalIPv6Available: hasV6,
+		IsVPNIP:               ipInfo.IsVPN,
+		ExitIP:                exitIP,
+		ExitCountry:           exitCountry,
+		ExitCity:              exitSnap.City,
+		ExitISP:               exitSnap.ISP,
+		ExitStatus:            exitStatus,
+		ExitVerifiedAt:        exitSnap.VerifiedAt,
+		ExitLatency:           exitLatency,
+		IsLoggedIn:            e.auth != nil,
+		UserEmail:             e.userEmail,
+		Traffic:               e.meter.GetStats(),
+		Quota:                 quotaObj,
+		Settings:              e.settings,
+		IsAdmin:               IsAdmin(),
+		TunActive:             IsTunModeActive(),
+		WintunActive:          IsWintunActive(),
+		GamingStats:           globalGamer.GetStats(),
+		KillSwitchActive:      ksActive,
+		KillSwitchMode:        ksMode,
+		KillSwitchFilterCount: ksCount,
+		SplitTunnelEnabled:    e.settings.SplitTunnelEnabled,
+		IPProtocol:            ipProto,
+		LocalIPv4Available:    hasV4,
+		LocalIPv6Available:    hasV6,
 		TransportProtocol: func() string {
 			if e.state == StateConnected {
 				switch ipProto {
@@ -1093,6 +1149,7 @@ func (e *VpnEngine) SelectServer(hostname string) error {
 		return fmt.Errorf("server not found: %s", hostname)
 	}
 	_ = saveSettings(e.settings)
+	e.recordRecentServerLocked(found.Hostname)
 
 	currentState := e.state
 	LogInfo("Selected server: %s (%s, %s) [current state: %s]", found.Hostname, found.CityName, found.CountryName, currentState)
@@ -1564,7 +1621,8 @@ func (e *VpnEngine) connectInternal(switchConnID int64) error {
 				ipv6Operational = controller.IsIPv6Operational(probeCtx)
 				probeCancel()
 			}
-			if err := EnableTunMode(actualSocksAddr, actualHttpAddr, selected.Hostname, remoteIP, settings.IPProtocol, ipv6Operational); err != nil {
+			ksEnabled := canEnableKillSwitch(settings.KillSwitch, true)
+			if err := EnableTunModeWithKillSwitch(actualSocksAddr, actualHttpAddr, selected.Hostname, remoteIP, settings.IPProtocol, ipv6Operational, ksEnabled); err != nil {
 				LogWarn("Could not activate TUN mode (%v); falling back to System Proxy mode...", err)
 				if proxyErr := SetSystemProxyWithBypass(true, actualHttpAddr, actualSocksAddr, settings.BypassRules); proxyErr != nil {
 					LogError("Fallback to System Proxy also failed: %v", proxyErr)
@@ -1612,12 +1670,33 @@ func (e *VpnEngine) connectInternal(switchConnID int64) error {
 		e.connectStep = ""
 		e.errorMsg = ""
 		e.connectCancel = nil
+		e.activeSessionStart = time.Now().UTC()
+		e.activeSessionHost = selected.Hostname
+		e.activeSessionName = fmt.Sprintf("%s • %s", selected.CountryName, selected.CityName)
+		e.activeSessionCC = selected.CountryCode
+		if IsWintunActive() {
+			e.activeSessionMode = "Wintun TUN"
+		} else {
+			e.activeSessionMode = "System Proxy"
+		}
+		e.lastFlushedDown = 0
+		e.lastFlushedUp = 0
+		if e.exitVerifier != nil {
+			e.exitVerifier.Seed(probe.IP, probe.CountryCode, probe.LatencyMs)
+		}
 		e.mu.Unlock()
 		e.notifyTray()
 
 		LogInfo("VPN Connected and verified successfully! Public IP: %s (%s)", probe.IP, probe.CountryCode)
 
-		// Disarm KillSwitch if it was armed during reconnecting
+		// Enrich live exit IP geo metadata asynchronously strictly through the active tunnel
+		if e.exitVerifier != nil && controller != nil {
+			e.exitVerifier.StartAsync(controller, func(snap ExitGeoSnapshot) {
+				LogInfo("Live Exit IP verified: %s (%s, %s)", snap.IP, snap.City, snap.CountryCode)
+			})
+		}
+
+		// Clean any legacy netsh Kill Switch rules (dynamic WFP is authoritative)
 		_ = globalKillSwitch.Disarm()
 
 		// Start background tunnel watchdog
@@ -1680,8 +1759,14 @@ func (e *VpnEngine) disconnectInternal(endState VpnState, endStep string, switch
 
 	LogInfo("Disconnecting VPN...")
 
-	// Disarm Kill Switch on deliberate user disconnect
+	// Disarm dynamic WFP Kill Switch & any legacy rules on deliberate disconnect/switch
+	_ = DisarmWfpKillSwitch()
 	_ = globalKillSwitch.Disarm()
+
+	// Cancel any in-flight live Exit IP lookup immediately
+	if e.exitVerifier != nil {
+		e.exitVerifier.Reset()
+	}
 
 	// Ensure LAN proxy listeners are stopped on VPN disconnect
 	_ = globalLANShare.SetEnabled(false, nil, nil)
@@ -1731,6 +1816,37 @@ func (e *VpnEngine) disconnectInternal(endState VpnState, endStep string, switch
 		if e.monthlyTracker != nil && (stats.BytesDown > 0 || stats.BytesUp > 0) {
 			e.monthlyTracker.AddBytes(stats.BytesDown + stats.BytesUp)
 		}
+		if e.usageHistory != nil {
+			dd := stats.BytesDown - e.lastFlushedDown
+			du := stats.BytesUp - e.lastFlushedUp
+			if dd > 0 || du > 0 {
+				e.usageHistory.RecordDelta(dd, du)
+			}
+			if !e.activeSessionStart.IsZero() && e.activeSessionHost != "" {
+				now := time.Now().UTC()
+				endReason := "disconnected"
+				if switchConnID != 0 {
+					endReason = "switched"
+				}
+				e.usageHistory.RecordSession(SessionRecord{
+					ID:          fmt.Sprintf("sess-%d", now.UnixNano()),
+					ServerName:  e.activeSessionName,
+					ServerHost:  e.activeSessionHost,
+					CountryCode: e.activeSessionCC,
+					RoutingMode: e.activeSessionMode,
+					StartedAt:   e.activeSessionStart.Format(time.RFC3339),
+					EndedAt:     now.Format(time.RFC3339),
+					DurationSec: int64(now.Sub(e.activeSessionStart).Seconds()),
+					BytesDown:   stats.BytesDown,
+					BytesUp:     stats.BytesUp,
+					EndStatus:   endReason,
+				})
+			}
+		}
+		e.activeSessionStart = time.Time{}
+		e.activeSessionHost = ""
+		e.lastFlushedDown = 0
+		e.lastFlushedUp = 0
 	}
 	e.mu.Unlock()
 	e.notifyTray()
@@ -2040,9 +2156,17 @@ func (e *VpnEngine) SetTunMode(enable bool) {
 }
 
 func (e *VpnEngine) UpdateSettings(s VpnSettings) {
+	s.Theme = normalizeTheme(s.Theme)
+	if s.AutoCheckUpdates == nil {
+		s.AutoCheckUpdates = boolPtr(true)
+	}
+	s.FavoriteServers = normalizeHostList(s.FavoriteServers, maxFavoriteServers)
+	s.RecentServers = normalizeHostList(s.RecentServers, maxRecentServers)
 	e.mu.Lock()
 	oldProxy := e.settings.ApiProxy
 	oldFrag := e.settings.TlsFragmentation
+	oldAutoStart := e.settings.StartWithWindows
+	oldMinTray := e.settings.MinimizeToTray
 	e.settings = s
 	httpSrv := e.httpServer
 	socksSrv := e.socksServer
@@ -2050,12 +2174,19 @@ func (e *VpnEngine) UpdateSettings(s VpnSettings) {
 
 	_ = saveSettings(s)
 
+	if s.StartWithWindows != oldAutoStart || (s.StartWithWindows && s.MinimizeToTray != oldMinTray) {
+		if err := SetAutoStart(s.StartWithWindows, s.MinimizeToTray); err != nil {
+			LogWarn("Failed to update Start with Windows registry entry: %v", err)
+		}
+	}
+
 	if s.ApiProxy != oldProxy || s.TlsFragmentation != oldFrag {
 		_ = configureAPIProxy(s.ApiProxy, s.TlsFragmentation)
 	}
 
 	globalGamer.SetGamingMode(s.GamingMode)
-	if !s.KillSwitch {
+	if !canEnableKillSwitch(s.KillSwitch, s.EnableTunMode) {
+		_ = DisarmWfpKillSwitch()
 		_ = globalKillSwitch.Disarm()
 	}
 
@@ -2134,21 +2265,38 @@ func (e *VpnEngine) runTunnelWatchdog(cid int64) {
 	defer ticker.Stop()
 
 	consecutiveFails := 0
+	ticks := 0
 
 	for {
 		select {
 		case <-ticker.C:
+			ticks++
 			e.mu.RLock()
 			currentCid := e.connectID
 			currentState := e.state
 			ctrl := e.controller
 			autoRec := e.settings.AutoReconnect
-			killSw := e.settings.KillSwitch
 			srv := e.selected
 			e.mu.RUnlock()
 
 			if currentCid != cid || currentState != StateConnected || ctrl == nil {
 				return
+			}
+
+			// Flush incremental usage analytics roughly every 36s (3 ticks)
+			if ticks%3 == 0 && e.meter != nil && e.usageHistory != nil {
+				st := e.meter.GetStats()
+				e.mu.Lock()
+				dd := st.BytesDown - e.lastFlushedDown
+				du := st.BytesUp - e.lastFlushedUp
+				if dd > 0 || du > 0 {
+					e.lastFlushedDown = st.BytesDown
+					e.lastFlushedUp = st.BytesUp
+					e.mu.Unlock()
+					e.usageHistory.RecordDelta(dd, du)
+				} else {
+					e.mu.Unlock()
+				}
 			}
 
 			// Active lightweight keepalive probe through active tunnel
@@ -2202,10 +2350,7 @@ func (e *VpnEngine) runTunnelWatchdog(cid int64) {
 					}
 				}
 
-				if killSw {
-					_ = globalKillSwitch.Arm(srvIP)
-				}
-
+				// NOTE: Strict dynamic-session-only policy — NEVER arm persistent netsh rules here.
 				e.mu.Lock()
 				e.state = StateReconnecting
 				e.connectStep = "reconnecting"
@@ -2285,4 +2430,113 @@ func (e *VpnEngine) ResetSettingsToDefault() VpnSettings {
 	e.UpdateSettings(def)
 	LogInfo("All VPN settings restored to pristine defaults.")
 	return def
+}
+
+// ToggleFavorite adds or removes a server hostname from the persisted favorites list.
+func (e *VpnEngine) ToggleFavorite(hostname string, favorite bool) ([]string, error) {
+	host := strings.TrimSpace(hostname)
+	if host == "" {
+		return nil, errors.New("server hostname is required")
+	}
+
+	e.mu.Lock()
+	cur := append([]string(nil), e.settings.FavoriteServers...)
+	if favorite {
+		found := false
+		for _, h := range cur {
+			if strings.EqualFold(h, host) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			cur = append(cur, host)
+		}
+		if len(cur) > maxFavoriteServers {
+			cur = cur[:maxFavoriteServers]
+		}
+	} else {
+		filtered := cur[:0]
+		for _, h := range cur {
+			if !strings.EqualFold(h, host) {
+				filtered = append(filtered, h)
+			}
+		}
+		cur = filtered
+	}
+	e.settings.FavoriteServers = normalizeHostList(cur, maxFavoriteServers)
+	out := append([]string(nil), e.settings.FavoriteServers...)
+	s := e.settings
+	e.mu.Unlock()
+
+	_ = saveSettings(s)
+	return out, nil
+}
+
+func (e *VpnEngine) recordRecentServer(hostname string) {
+	e.mu.Lock()
+	e.recordRecentServerLocked(hostname)
+	s := e.settings
+	e.mu.Unlock()
+	_ = saveSettings(s)
+}
+
+func (e *VpnEngine) recordRecentServerLocked(hostname string) {
+	host := strings.TrimSpace(hostname)
+	if host == "" {
+		return
+	}
+	next := []string{host}
+	for _, h := range e.settings.RecentServers {
+		if strings.EqualFold(h, host) {
+			continue
+		}
+		next = append(next, h)
+		if len(next) >= maxRecentServers {
+			break
+		}
+	}
+	e.settings.RecentServers = next
+}
+
+func pickFastestServer(servers []ServerLocation) *ServerLocation {
+	var best *ServerLocation
+	for i := range servers {
+		s := servers[i]
+		if s.PingMs <= 0 {
+			continue
+		}
+		if best == nil || s.PingMs < best.PingMs {
+			cand := s
+			best = &cand
+		}
+	}
+	return best
+}
+
+// SelectFastestServer runs a bounded concurrent latency sweep (or reuses cached baselines when connected)
+// and selects the lowest-latency healthy server.
+func (e *VpnEngine) SelectFastestServer() (*ServerLocation, error) {
+	e.fastestMu.Lock()
+	if e.fastestActive {
+		e.fastestMu.Unlock()
+		return nil, errors.New("fastest server scan already in progress")
+	}
+	e.fastestActive = true
+	e.fastestMu.Unlock()
+	defer func() {
+		e.fastestMu.Lock()
+		e.fastestActive = false
+		e.fastestMu.Unlock()
+	}()
+
+	servers := e.PingAllServers()
+	best := pickFastestServer(servers)
+	if best == nil {
+		return nil, errors.New("no reachable server responded to latency probe")
+	}
+	if err := e.SelectServer(best.Hostname); err != nil {
+		return nil, err
+	}
+	return best, nil
 }

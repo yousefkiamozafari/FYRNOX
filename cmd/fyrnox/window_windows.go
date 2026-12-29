@@ -21,6 +21,7 @@ var (
 	procSetWindowPos                            = user32Mod.NewProc("SetWindowPos")
 	procShowWindow                              = user32Mod.NewProc("ShowWindow")
 	procIsZoomed                                = user32Mod.NewProc("IsZoomed")
+	procIsWindowVisible                         = user32Mod.NewProc("IsWindowVisible")
 	procPostMessageW                            = user32Mod.NewProc("PostMessageW")
 	procSendMessageW                            = user32Mod.NewProc("SendMessageW")
 	procReleaseCapture                          = user32Mod.NewProc("ReleaseCapture")
@@ -224,13 +225,55 @@ func handleWindowMaximize(hwnd uintptr) {
 	}
 }
 
-// handleWindowClose requests clean window closure
+// IsMainWindowVisible reports whether the main window is currently visible.
+func IsMainWindowVisible(hwnd uintptr) bool {
+	if hwnd == 0 {
+		hwnd = globalHwnd
+	}
+	if hwnd == 0 || procIsWindowVisible.Find() != nil {
+		return false
+	}
+	r, _, _ := procIsWindowVisible.Call(hwnd)
+	return r != 0
+}
+
+// ShowMainWindow restores and focuses the main desktop window.
+func ShowMainWindow(hwnd uintptr) {
+	if hwnd == 0 {
+		hwnd = globalHwnd
+	}
+	if hwnd == 0 {
+		return
+	}
+	procShowWindow.Call(hwnd, uintptr(swRestore))
+	procSetForegroundWindow.Call(hwnd)
+}
+
+// HideMainWindow hides the main desktop window into the system tray.
+func HideMainWindow(hwnd uintptr) {
+	if hwnd == 0 {
+		hwnd = globalHwnd
+	}
+	if hwnd == 0 {
+		return
+	}
+	procShowWindow.Call(hwnd, uintptr(swHide))
+}
+
+// handleWindowClose hides to tray when enabled and attached, otherwise requests clean window closure.
 func handleWindowClose(hwnd uintptr) {
 	if hwnd == 0 {
 		hwnd = globalHwnd
 	}
 	if hwnd == 0 {
 		return
+	}
+	if globalTray != nil && globalTray.engine != nil {
+		minToTray := globalTray.engine.GetSettings().MinimizeToTray
+		if shouldMinimizeOnClose(minToTray, globalTray.installed, globalTray.forceExit) {
+			HideMainWindow(hwnd)
+			return
+		}
 	}
 	procPostMessageW.Call(hwnd, uintptr(wmClose), 0, 0)
 }
