@@ -107,7 +107,7 @@ go test -count=1 ./...
 - **Local-only data:** Credentials live in `%USERPROFILE%\.firefox-vpn-tokens.json`; usage history lives in `%APPDATA%\Fyrnox\usage_history.json`. No telemetry SDKs or developer backend servers ([PRIVACY.md](PRIVACY.md)).
 - **WFP Kill Switch Scope:** Dynamic-session WFP filtering (`FWPM_SESSION_FLAG_DYNAMIC`) is unit-tested with mocks; live kernel packet-blocking validation requires an isolated Administrator Windows VM.
 - **Security disclosures:** [SECURITY.md](SECURITY.md).
-- **License:** Distributed under the [MIT License](LICENSE). Copyright © 2026 Yousef Kia.
+- **License:** Distributed under the [MIT License](LICENSE). Copyright © 2026 Yousef Kiamozafari.
 
 ---
 
@@ -169,6 +169,6 @@ go test -count=1 ./...
 
 - اطلاعات نشست فقط به‌صورت محلی در سیستم شما ذخیره می‌شود ([PRIVACY.md](PRIVACY.md)).
 - تست واقعی مسدودسازی بسته‌ها در WFP منحصراً باید در ماشین مجازی ایزوله Windows (Admin) انجام شود.
-- منتشرشده تحت مجوز متن‌باز **[MIT License](LICENSE)** — توسعه‌دهنده: [یوسف کیا](https://github.com/yousefkiamozafari).
+- منتشرشده تحت مجوز متن‌باز **[MIT License](LICENSE)** — توسعه‌دهنده: [یوسف کیامظفری](https://github.com/yousefkiamozafari).
 
 </div>
